@@ -1,0 +1,98 @@
+import { useState } from 'react'
+import logo from '../assets/logo.svg'
+
+// Placeholder links until these pages are built.
+const navLinks = [
+  { label: 'Home', href: '#', className: 'bg-primary-soft px-4 text-primary', current: true },
+  { label: 'Explore', href: '#explore', className: 'px-4 text-muted hover:text-primary' },
+  { label: 'Carbon Credits', href: '#carbon-credits', className: 'px-4 text-carbon hover:opacity-80 md:px-1' },
+]
+
+function NavLinks({ onNavigate }) {
+  return navLinks.map(({ label, href, className, current }) => (
+    <a
+      key={label}
+      href={href}
+      onClick={onNavigate}
+      aria-current={current ? 'page' : undefined}
+      className={`flex h-9 items-center rounded-2xl text-sm font-medium whitespace-nowrap transition ${className}`}
+    >
+      {label}
+    </a>
+  ))
+}
+function AuthButtons() {
+  const base =
+    'flex h-9 min-w-[62px] flex-1 items-center justify-center rounded-2xl px-2 text-xs font-semibold whitespace-nowrap transition md:flex-none'
+
+  return (
+    <>
+      <a href="#signup" className={`${base} border border-primary text-primary hover:bg-primary-soft`}>
+        Sign up
+      </a>
+      <a href="#login" className={`${base} bg-primary text-white shadow-md shadow-primary/10 hover:bg-primary/90`}>
+        Login
+      </a>
+    </>
+  )
+}
+
+function Header() {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const closeMenu = () => setMenuOpen(false)
+
+  return (
+    <header className="border-b border-line bg-background">
+      <div className="mx-auto flex h-16 max-w-screen-2xl items-center px-4">
+        <a href="#" className="flex items-center gap-2.5">
+          <img src={logo} alt="" className="h-[29px] w-7" />
+          <span className="text-lg font-bold">Krushisetu</span>
+        </a>
+
+        <nav aria-label="Main" className="ml-6 hidden items-center gap-1 md:flex lg:ml-16 xl:ml-36">
+          <NavLinks />
+        </nav>
+
+        <div className="ml-auto flex items-center gap-3">
+          <button type="button" aria-label="Language: English" className="flex items-center gap-1 text-xs font-medium text-lang">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M2 12h20M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+            </svg>
+            EN
+          </button>
+
+          <div className="hidden gap-1 md:flex">
+            <AuthButtons />
+          </div>
+
+          <button
+            type="button"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            onClick={() => setMenuOpen((open) => !open)}
+            className="-mr-2 p-2 md:hidden"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="size-6" aria-hidden="true">
+              <path d={menuOpen ? 'M6 6l12 12M18 6L6 18' : 'M4 6h16M4 12h16M4 18h16'} />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {menuOpen && (
+        <div id="mobile-menu" className="border-t border-line px-4 py-4 md:hidden">
+          <nav aria-label="Main" className="flex flex-col gap-1">
+            <NavLinks onNavigate={closeMenu} />
+          </nav>
+          <div className="mt-4 flex gap-2" onClick={closeMenu}>
+            <AuthButtons />
+          </div>
+        </div>
+      )}
+    </header>
+  )
+}
+
+export default Header

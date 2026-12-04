@@ -1,19 +1,33 @@
-import { useState } from 'react'
+import { BadgeCheck } from 'lucide-react'
+import Footer from './components/Footer.jsx'
+import Header from './components/Header.jsx'
+import Hero from './components/Hero.jsx'
+import HowItWorks from './components/HowItWorks.jsx'
+import JoinBanner from './components/JoinBanner.jsx'
+import ListingSection from './components/ListingSection.jsx'
+import SellBanner from './components/SellBanner.jsx'
+import SponsoredCrops from './components/SponsoredCrops.jsx'
+import { nearbyListings, verifiedListings } from './data/listings.js'
 
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center gap-6 bg-green-50 text-gray-800">
-      <h1 className="text-4xl font-bold text-green-700">Krushisetu</h1>
-      <p className="text-lg">React + Vite + Tailwind CSS is ready.</p>
-      <button
-        onClick={() => setCount((c) => c + 1)}
-        className="rounded-lg bg-green-600 px-5 py-2 font-medium text-white hover:bg-green-700 transition"
-      >
-        Count is {count}
-      </button>
-    </main>
+    <>
+      <Header />
+      <main>
+        <Hero />
+        <SponsoredCrops />
+        <ListingSection title="Nearby Listings" linkLabel="View All" listings={nearbyListings} />
+        <ListingSection
+          title="Verified Suppliers"
+          icon={<BadgeCheck className="size-5 text-primary" aria-hidden="true" />}
+          listings={verifiedListings}
+        />
+        <SellBanner />
+        <HowItWorks />
+        <JoinBanner />
+      </main>
+      <Footer />
+    </>
   )
 }
 
