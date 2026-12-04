@@ -1,34 +1,33 @@
-import { BadgeCheck } from 'lucide-react'
-import Footer from './components/Footer.jsx'
+import { createBrowserRouter, Outlet, ScrollRestoration } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import Header from './components/Header.jsx'
-import Hero from './components/Hero.jsx'
-import HowItWorks from './components/HowItWorks.jsx'
-import JoinBanner from './components/JoinBanner.jsx'
-import ListingSection from './components/ListingSection.jsx'
-import SellBanner from './components/SellBanner.jsx'
-import SponsoredCrops from './components/SponsoredCrops.jsx'
-import { nearbyListings, verifiedListings } from './data/listings.js'
+import ComingSoonPage from './pages/ComingSoonPage.jsx'
+import ExplorePage from './pages/ExplorePage.jsx'
+import LandingPage from './pages/LandingPage.jsx'
 
-function App() {
+function Layout() {
   return (
     <>
       <Header />
-      <main>
-        <Hero />
-        <SponsoredCrops />
-        <ListingSection title="Nearby Listings" linkLabel="View All" listings={nearbyListings} />
-        <ListingSection
-          title="Verified Suppliers"
-          icon={<BadgeCheck className="size-5 text-primary" aria-hidden="true" />}
-          listings={verifiedListings}
-        />
-        <SellBanner />
-        <HowItWorks />
-        <JoinBanner />
-      </main>
-      <Footer />
+      <Outlet />
+      <ScrollRestoration />
     </>
   )
+}
+
+const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { path: '/', element: <LandingPage /> },
+      { path: '/explore', element: <ExplorePage /> },
+      { path: '*', element: <ComingSoonPage /> },
+    ],
+  },
+])
+
+function App() {
+  return <RouterProvider router={router} />
 }
 
 export default App

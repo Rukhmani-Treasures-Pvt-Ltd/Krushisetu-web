@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUpDown, ChevronDown, Grid3x3, IndianRupee, List, MapPin, Search, SlidersHorizontal, Star } from 'lucide-react'
+import { useSearchParams } from 'react-router'
+import CropCard from '../components/CropCard.jsx'
+import { categories } from '../data/categories.js'
+import { listings } from '../data/listings.js'
+
+const sortOptions = {
+  nearest: { label: 'Nearest', icon: MapPin, compare: (a, b) => a.distance - b.distance },
+  'price-low': { label: 'Price: low to high', icon: IndianRupee, compare: (a, b) => a.price - b.price },
+  'price-high': { label: 'Price: high to low', icon: IndianRupee, compare: (a, b) => b.price - a.price },
+  rating: { label: 'Top rated', icon: Star, compare: (a, b) => b.seller.rating - a.seller.rating },
+}
+
+const filterOptions = [
+  { key: 'verified', label: 'Verified sellers' },
+  { key: 'delivery', label: 'Delivery available' },
+]
+
+const views = [
+  { id: 'grid', label: 'Grid view', icon: Grid3x3 },
+  { id: 'list', label: 'List view', icon: List },
+]
+
+function matchesQuery(listing, query) {
+  const category = categories.find(({ id }) => id === listing.category)
+  const text = [listing.name, listing.variety, listing.location, category?.label].join(' ').toLowerCase()
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
+}
+
+function ExplorePage() {
+  const [params, setParams] = useSearchParams()
+  const [view, setView] = useState('grid')
+  const [sortId, setSortId] = useState('nearest')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [filters, setFilters] = useState({})
+  const searchRef = useRef(null)
+
+  const query = (params.get('q') ?? '').trim()
+  const category = categories.find(({ id }) => id === params.get('category'))
+  const SortIcon = sortOptions[sortId].icon
+  const activeFilters = filterOptions.filter(({ key }) => filters[key]).length
+
+  const results = listings
+    .filter(
+      (listing) =>
+        matchesQuery(listing, query) &&
+        (!category || listing.category === category.id) &&
+        (!filters.verified || listing.seller.verified) &&
+        (!filters.delivery || listing.delivery),
+    )
+    .sort(sortOptions[sortId].compare)
+
+  // Keep the box in step with the URL, but never overwrite what is being typed.
+  useEffect(() => {
+    if (document.activeElement !== searchRef.current) searchRef.current.value = query
+  }, [query])
+
+  function setParam(key, value) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        return next
+      },
+      { replace: true, preventScrollReset: true },
+    )
+  }
+
+  return (
+    <main>
+      <h1 className="sr-only">Explore crops</h1>
+
+      <div className="border-b border-card-line">
+        <div className="mx-auto max-w-screen-2xl px-4 py-4">
+          <form
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              searchRef.current.blur()
+            }}
+            className="flex h-12 items-center gap-2.5 rounded-full border-2 border-card-line px-3.5 focus-within:border-primary"
+          >
+            <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="search"
+              aria-label="Search crop, livestock, fertilizer"
+              placeholder="Search crop, livestock, fertilizer..."
+              defaultValue={query}
+              onChange={(event) => setParam('q', event.target.value)}
+              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
+            />
+          </form>
+
+          <div className="mt-4 flex items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              aria-controls="filters"
+              onClick={() => setFiltersOpen((open) => !open)}
+              className="flex h-9 items-center gap-2 rounded-2xl border-2 border-primary/20 px-4 text-xs font-semibold text-foreground transition hover:bg-primary-soft"
+            >
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              Filters{activeFilters > 0 && ` (${activeFilters})`}
+            </button>
+
+            <div className="relative flex items-center">
+              <ArrowUpDown className="pointer-events-none absolute left-3 size-4 text-muted" aria-hidden="true" />
+              <SortIcon className="pointer-events-none absolute left-9 size-4" aria-hidden="true" />
+              <select
+                aria-label="Sort by"
+                value={sortId}
+                onChange={(event) => setSortId(event.target.value)}
+                className="field-sizing-content h-10 min-w-40 cursor-pointer appearance-none rounded-xl border border-card-line bg-transparent pr-9 pl-[60px] text-sm text-foreground"
+              >
+                {Object.entries(sortOptions).map(([id, { label }]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 size-4 text-muted" aria-hidden="true" />
+            </div>
+
+            <div className="ml-auto hidden gap-1 rounded-2xl bg-[#f3f5f3] p-1 sm:flex">
+              {views.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={label}
+                  aria-pressed={view === id}
+                  onClick={() => setView(id)}
+                  className={`grid size-8 place-items-center rounded-xl transition ${view === id ? 'bg-primary text-white' : 'text-foreground hover:bg-white'}`}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filtersOpen && (
+            <div id="filters" className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm text-foreground">
+              {filterOptions.map(({ key, label }) => (
+                <label key={key} className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(filters[key])}
+                    onChange={(event) => setFilters({ ...filters, [key]: event.target.checked })}
+                    className="size-4 accent-primary"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-screen-2xl px-4 pt-6 pb-16">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Categories</h2>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {categories.map(({ id, label, count, icon: Icon, color }) => {
+            const selected = category?.id === id
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setParam('category', !selected && id)}
+                className={`flex flex-col items-center rounded-[32px] border p-4 transition ${selected ? 'border-primary bg-primary-soft' : 'border-transparent bg-white hover:border-card-line'}`}
+              >
+                <span className={`mb-3 grid size-12 place-items-center rounded-full ${color}`}>
+                  <Icon className="size-6" aria-hidden="true" />
+                </span>
+                <span className="text-sm font-medium text-foreground">{label}</span>
+                <span className="mt-0.5 text-xs text-muted">{count.toLocaleString('en-IN')} listings</span>
+              </button>
+            )
+          })}
+        </div>
+
+        <h2 className="mt-6 text-xl font-bold tracking-tight text-foreground">{category?.label ?? 'All Listings'}</h2>
+        <p role="status" className="text-sm text-muted">
+          {results.length} {results.length === 1 ? 'result' : 'results'} found
+        </p>
+
+        {results.length > 0 ? (
+          <div className={`mt-6 grid gap-6 ${view === 'grid' ? 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
+            {results.map((listing) => (
+              <CropCard key={listing.id} listing={listing} row={view === 'list'} />
+            ))}
+          </div>
+        ) : (
+          <div className="py-16 text-center">
+            <p className="text-muted">No crops match your search.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFilters({})
+                setParams({}, { replace: true, preventScrollReset: true })
+              }}
+              className="mt-4 rounded-2xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90"
+            >
+              Show all listings
+            </button>
+          </div>
+        )}
+      </div>
+    </main>
+  )
+}
+
+export default ExplorePage

@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react'
+import { Link } from 'react-router'
 
 function SectionHeading({ icon, title, linkLabel = 'See All' }) {
   return (
@@ -7,14 +8,14 @@ function SectionHeading({ icon, title, linkLabel = 'See All' }) {
         {icon}
         {title}
       </h2>
-      <a
-        href="#explore"
+      <Link
+        to="/explore"
         aria-label={`${linkLabel}: ${title}`}
         className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
       >
         {linkLabel}
         <ArrowRight className="size-4" aria-hidden="true" />
-      </a>
+      </Link>
     </div>
   )
 }

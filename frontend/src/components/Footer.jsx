@@ -1,18 +1,20 @@
+import { Link } from 'react-router'
+
 const columns = [
   {
     title: 'For Farmers',
     links: [
-      { label: 'How to Sell', href: '#how-it-works' },
-      { label: 'Boost Listings', href: '#boost' },
-      { label: 'Pricing', href: '#pricing' },
+      { label: 'How to Sell', href: '/#how-it-works' },
+      { label: 'Boost Listings', href: '/boost' },
+      { label: 'Pricing', href: '/pricing' },
     ],
   },
   {
     title: 'For Buyers',
     links: [
-      { label: 'How to Buy', href: '#how-it-works' },
-      { label: 'Subscription Plans', href: '#plans' },
-      { label: 'Browse', href: '#explore' },
+      { label: 'How to Buy', href: '/#how-it-works' },
+      { label: 'Subscription Plans', href: '/plans' },
+      { label: 'Browse', href: '/explore' },
     ],
   },
   {
@@ -45,9 +47,9 @@ function Footer() {
               <ul className="mt-3 space-y-2">
                 {links.map(({ label, href }) => (
                   <li key={label}>
-                    <a href={href} className="transition hover:text-white">
+                    <Link to={href} className="transition hover:text-white">
                       {label}
-                    </a>
+                    </Link>
                   </li>
                 ))}
               </ul>

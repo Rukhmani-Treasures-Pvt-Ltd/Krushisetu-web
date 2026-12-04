@@ -1,19 +1,24 @@
 import { useState } from 'react'
-import { BadgeCheck, Heart, MapPin, MessageCircle, Phone, Star, Truck } from 'lucide-react'
+import { BadgeCheck, Heart, MapPin, MessageCircle, Phone, Sprout, Star, Truck } from 'lucide-react'
+import { Link } from 'react-router'
 
 const pill = 'flex h-[21px] items-center gap-1 rounded-full bg-white/90 px-2.5 text-[10px] font-semibold'
 const contactButton =
   'flex h-9 flex-1 items-center justify-center gap-2 rounded-2xl text-xs font-semibold text-white shadow-sm transition hover:opacity-90'
 
-function CropCard({ listing, sponsored = false }) {
+function CropCard({ listing, sponsored = false, row = false }) {
   const [saved, setSaved] = useState(false)
   const { name, variety, image, grade, price, quantity, location, distance, delivery, seller } = listing
   const rowGap = sponsored ? 'mt-2' : 'mt-3'
 
   return (
-    <article className="overflow-hidden rounded-[32px] border border-card-line bg-white shadow-sm">
-      <div className="relative aspect-4/3 bg-neutral-200">
-        <img src={image} alt={name} loading="lazy" className="size-full object-cover" />
+    <article className={`overflow-hidden rounded-[32px] border border-card-line bg-white shadow-sm ${row ? 'sm:flex' : ''}`}>
+      <div className={`relative aspect-4/3 bg-primary-soft ${row ? 'sm:aspect-auto sm:w-64 sm:shrink-0' : ''}`}>
+        {image ? (
+          <img src={image} alt={name} loading="lazy" className="absolute inset-0 size-full object-cover" />
+        ) : (
+          <Sprout className="absolute inset-0 m-auto size-12 text-primary/40" aria-hidden="true" />
+        )}
 
         {sponsored ? (
           <span className="absolute top-3 left-4 flex h-[22px] items-center gap-1 rounded-full bg-sponsored px-3 text-xs font-bold text-white shadow-sm">
@@ -50,7 +55,7 @@ function CropCard({ listing, sponsored = false }) {
         <span className={`${pill} absolute right-3 bottom-3 text-muted`}>Grade {grade}</span>
       </div>
 
-      <div className="p-4 text-sm text-muted">
+      <div className="min-w-0 flex-1 p-4 text-sm text-muted">
         <h3 className="truncate text-base font-semibold tracking-tight text-foreground">{name}</h3>
         <p>{variety}</p>
 
@@ -70,7 +75,13 @@ function CropCard({ listing, sponsored = false }) {
         </div>
 
         <div className={`${rowGap} flex items-center gap-2 border-t border-card-line pt-2`}>
-          <span className="size-8 shrink-0 rounded-full bg-[#c4c4c4]" />
+          {seller.photo ? (
+            <img src={seller.photo} alt="" loading="lazy" className="size-8 shrink-0 rounded-full" />
+          ) : (
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary" aria-hidden="true">
+              {seller.name[0]}
+            </span>
+          )}
           <div>
             <p className="flex items-center gap-1 font-medium text-foreground">
               {seller.name}
@@ -87,14 +98,14 @@ function CropCard({ listing, sponsored = false }) {
 
         {!sponsored && (
           <div className="mt-5 flex gap-2">
-            <a href="#login" aria-label={`Call ${seller.name}`} className={`${contactButton} bg-primary`}>
+            <Link to="/login" aria-label={`Call ${seller.name}`} className={`${contactButton} bg-primary`}>
               <Phone className="size-4" aria-hidden="true" />
               Call
-            </a>
-            <a href="#login" aria-label={`WhatsApp ${seller.name}`} className={`${contactButton} bg-whatsapp`}>
+            </Link>
+            <Link to="/login" aria-label={`WhatsApp ${seller.name}`} className={`${contactButton} bg-whatsapp`}>
               <MessageCircle className="size-4" aria-hidden="true" />
               WhatsApp
-            </a>
+            </Link>
           </div>
         )}
       </div>

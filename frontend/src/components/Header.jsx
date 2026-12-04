@@ -1,24 +1,25 @@
 import { useState } from 'react'
+import { Link, NavLink } from 'react-router'
 import logo from '../assets/logo.svg'
 
-// Placeholder links until these pages are built.
 const navLinks = [
-  { label: 'Home', href: '#', className: 'bg-primary-soft px-4 text-primary', current: true },
-  { label: 'Explore', href: '#explore', className: 'px-4 text-muted hover:text-primary' },
-  { label: 'Carbon Credits', href: '#carbon-credits', className: 'px-4 text-carbon hover:opacity-80 md:px-1' },
+  { label: 'Home', href: '/', className: 'px-4 text-muted hover:text-primary' },
+  { label: 'Explore', href: '/explore', className: 'px-4 text-muted hover:text-primary' },
+  { label: 'Carbon Credits', href: '/carbon-credits', className: 'px-4 text-carbon hover:opacity-80 md:px-1' },
 ]
 
 function NavLinks({ onNavigate }) {
-  return navLinks.map(({ label, href, className, current }) => (
-    <a
+  return navLinks.map(({ label, href, className }) => (
+    <NavLink
       key={label}
-      href={href}
+      to={href}
       onClick={onNavigate}
-      aria-current={current ? 'page' : undefined}
-      className={`flex h-9 items-center rounded-2xl text-sm font-medium whitespace-nowrap transition ${className}`}
+      className={({ isActive }) =>
+        `flex h-9 items-center rounded-2xl text-sm font-medium whitespace-nowrap transition ${isActive ? 'bg-primary-soft px-4 text-primary' : className}`
+      }
     >
       {label}
-    </a>
+    </NavLink>
   ))
 }
 function AuthButtons() {
@@ -27,12 +28,12 @@ function AuthButtons() {
 
   return (
     <>
-      <a href="#signup" className={`${base} border border-primary text-primary hover:bg-primary-soft`}>
+      <Link to="/signup" className={`${base} border border-primary text-primary hover:bg-primary-soft`}>
         Sign up
-      </a>
-      <a href="#login" className={`${base} bg-primary text-white shadow-md shadow-primary/10 hover:bg-primary/90`}>
+      </Link>
+      <Link to="/login" className={`${base} bg-primary text-white shadow-md shadow-primary/10 hover:bg-primary/90`}>
         Login
-      </a>
+      </Link>
     </>
   )
 }
@@ -44,10 +45,10 @@ function Header() {
   return (
     <header className="border-b border-line bg-background">
       <div className="mx-auto flex h-16 max-w-screen-2xl items-center px-4">
-        <a href="#" className="flex items-center gap-2.5">
+        <Link to="/" onClick={closeMenu} className="flex items-center gap-2.5">
           <img src={logo} alt="" className="h-[29px] w-7" />
           <span className="text-lg font-bold">Krushisetu</span>
-        </a>
+        </Link>
 
         <nav aria-label="Main" className="ml-6 hidden items-center gap-1 md:flex lg:ml-16 xl:ml-36">
           <NavLinks />
