@@ -1,0 +1,81 @@
+import { ChevronRight, Leaf, Package, Plus, Zap } from 'lucide-react'
+import { Link } from 'react-router'
+import MyListingCard, { EmptyListings } from '../../components/MyListingCard.jsx'
+import { usePublishedListings } from '../../lib/cropListings.js'
+import { useT } from '../../lib/i18n.js'
+
+const actions = [
+  { key: 'sellYourCrop', href: '/sell', icon: Plus, color: 'bg-primary shadow-primary/30' },
+  { key: 'myListings', href: '/my-listings', icon: Package, color: 'bg-blue-500 shadow-blue-500/30' },
+  { key: 'boostPlans', href: '/boost', icon: Zap, color: 'bg-amber-500 shadow-amber-500/30' },
+  { key: 'carbonCredits', href: '/carbon-credits', icon: Leaf, color: 'bg-carbon shadow-carbon/30' },
+]
+
+// Home page for a signed-in farmer.
+function DashboardPage({ account }) {
+  const t = useT()
+  const mine = usePublishedListings().filter((listing) => listing.ownerPhone === account.phone)
+
+  return (
+    <main className="min-h-[calc(100svh-4rem)] bg-[#f8faf8]">
+      <div className="mx-auto max-w-6xl px-4 py-8 md:py-10">
+        <h1 className="animate-fade-up text-3xl font-bold tracking-tight text-foreground md:text-4xl">{t.dashboard.welcome(account.name.split(' ')[0])}</h1>
+        <p className="mt-1 animate-fade-up text-muted [animation-delay:60ms]">{t.dashboard.manage}</p>
+
+        <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
+          {actions.map(({ key, href, icon: Icon, color }, i) => (
+            <Link
+              key={key}
+              to={href}
+              style={{ animationDelay: `${100 + i * 60}ms` }}
+              className="group flex animate-fade-up flex-col items-center gap-3 rounded-[32px] bg-white p-5 text-center shadow-sm ring-1 ring-card-line transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/5 md:p-6"
+            >
+              <span className={`grid size-14 place-items-center rounded-full text-white shadow-lg transition duration-300 group-hover:scale-110 group-hover:rotate-6 ${color}`}>
+                <Icon className="size-6" aria-hidden="true" />
+              </span>
+              <span className="font-medium text-foreground">{t.common[key]}</span>
+            </Link>
+          ))}
+        </div>
+
+        <section className="relative mt-8 animate-fade-up overflow-hidden rounded-[32px] bg-linear-to-r from-amber-500 to-orange-500 p-7 text-white shadow-lg shadow-orange-500/20 [animation-delay:340ms] md:p-8">
+          <Zap className="pointer-events-none absolute -right-4 -bottom-12 size-56 rotate-12 text-white/10" aria-hidden="true" />
+          <h2 className="text-2xl font-bold tracking-tight md:text-3xl">{t.dashboard.boostTitle}</h2>
+          <p className="mt-2 max-w-72 text-white/90">{t.dashboard.boostText}</p>
+          <Link
+            to="/boost"
+            className="shine group mt-5 inline-flex h-11 items-center gap-1.5 rounded-full bg-white px-5 font-medium text-orange-600 transition hover:shadow-lg"
+          >
+            {t.dashboard.viewPlans}
+            <ChevronRight className="size-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
+          </Link>
+        </section>
+
+        <section className="mt-10" aria-labelledby="my-listings">
+          <div className="mb-5 flex items-center justify-between gap-4">
+            <h2 id="my-listings" className="text-2xl font-bold tracking-tight text-primary">
+              {t.common.myListings}
+            </h2>
+            {mine.length > 0 && (
+              <Link to="/my-listings" className="group flex items-center gap-1 font-medium text-primary">
+                {t.common.viewAll}
+                <ChevronRight className="size-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+          {mine.length > 0 ? (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {mine.slice(0, 3).map((listing) => (
+                <MyListingCard key={listing.id} listing={listing} />
+              ))}
+            </div>
+          ) : (
+            <EmptyListings />
+          )}
+        </section>
+      </div>
+    </main>
+  )
+}
+
+export default DashboardPage

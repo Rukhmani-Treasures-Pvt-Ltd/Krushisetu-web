@@ -1,21 +1,25 @@
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { useNavigate } from 'react-router'
+import { useT } from '../../lib/i18n.js'
 import AuthShell, { primaryButton } from './AuthShell.jsx'
 import { roles } from './roles.js'
 
 function RolePage() {
+  const t = useT()
+  const text = t.rolePage
   const [role, setRole] = useState('buyer')
   const navigate = useNavigate()
 
   return (
     <AuthShell theme={role} back="/login" step={1} width="max-w-lg">
-      <h1 className="text-center text-3xl font-bold tracking-tight text-foreground">Choose Your Role</h1>
-      <p className="mt-2 text-center text-lg text-muted">Select how you want to use KrushiSetu</p>
+      <h1 className="text-center text-3xl font-bold tracking-tight text-foreground">{text.title}</h1>
+      <p className="mt-2 text-center text-lg text-muted">{text.text}</p>
 
       <fieldset className="mt-8 space-y-4">
-        <legend className="sr-only">Role</legend>
-        {Object.entries(roles).map(([id, { label, icon: Icon, description, perks }]) => {
+        <legend className="sr-only">{text.legend}</legend>
+        {Object.entries(roles).map(([id, { icon: Icon }]) => {
+          const { description, perks } = text[id]
           const selected = role === id
           return (
             <label
@@ -29,7 +33,7 @@ function RolePage() {
                 <Icon className="size-7" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-lg font-bold text-foreground">{label}</span>
+                <span className="block text-lg font-bold text-foreground">{t.roles[id]}</span>
                 <span className="mt-1 block text-muted">{description}</span>
                 <span className="mt-3 flex flex-wrap gap-2">
                   {perks.map((perk) => (
@@ -50,7 +54,7 @@ function RolePage() {
       </fieldset>
 
       <button type="button" onClick={() => navigate(`/signup/${role}`)} className={`mt-10 ${primaryButton}`}>
-        Continue as {roles[role].label}
+        {text.continueAs(t.roles[role])}
       </button>
     </AuthShell>
   )

@@ -1,15 +1,23 @@
-import { createBrowserRouter, Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { createBrowserRouter, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import BackToTop from './components/BackToTop.jsx'
 import Header from './components/Header.jsx'
+import { useAccount } from './lib/account.js'
 import ComingSoonPage from './pages/ComingSoonPage.jsx'
 import ExplorePage from './pages/ExplorePage.jsx'
 import LandingPage from './pages/LandingPage.jsx'
+import PolicyPage from './pages/PolicyPage.jsx'
+import ProfilePage from './pages/ProfilePage.jsx'
 import LoginPage from './pages/auth/LoginPage.jsx'
 import LoginPhonePage from './pages/auth/LoginPhonePage.jsx'
 import RolePage from './pages/auth/RolePage.jsx'
 import SignupDonePage from './pages/auth/SignupDonePage.jsx'
 import SignupFormPage from './pages/auth/SignupFormPage.jsx'
+import BoostPage from './pages/farmer/BoostPage.jsx'
+import DashboardPage from './pages/farmer/DashboardPage.jsx'
+import MyListingsPage from './pages/farmer/MyListingsPage.jsx'
+import PublishedPage from './pages/farmer/PublishedPage.jsx'
+import SellPage from './pages/farmer/SellPage.jsx'
 
 // Each page fades in when the path changes.
 function Page() {
@@ -30,6 +38,33 @@ function Layout() {
       <ScrollRestoration />
     </>
   )
+}
+
+// Farmers see their dashboard at "/"; everyone else sees the landing page.
+function HomePage() {
+  const account = useAccount()
+  return account?.role === 'farmer' ? <DashboardPage account={account} /> : <LandingPage />
+}
+
+// Pages only a signed-in farmer can open.
+function FarmerOnly({ page: Page }) {
+  const account = useAccount()
+  if (!account) return <Navigate to="/login" replace />
+  if (account.role !== 'farmer') return <Navigate to="/" replace />
+  return <Page account={account} />
+}
+
+// Pages for any signed-in account.
+function SignedInOnly({ page: Page }) {
+  const account = useAccount()
+  if (!account) return <Navigate to="/login" replace />
+  return <Page account={account} />
+}
+
+// Explore is for buyers and visitors; farmers are sent to their dashboard.
+function ExploreRoute() {
+  const account = useAccount()
+  return account?.role === 'farmer' ? <Navigate to="/" replace /> : <ExplorePage />
 }
 
 // Sign-up screens are full-page, without the site header.
@@ -56,8 +91,15 @@ const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
-      { path: '/', element: <LandingPage /> },
-      { path: '/explore', element: <ExplorePage /> },
+      { path: '/', element: <HomePage /> },
+      { path: '/sell', element: <FarmerOnly page={SellPage} /> },
+      { path: '/sell/published/:id', element: <FarmerOnly page={PublishedPage} /> },
+      { path: '/my-listings', element: <FarmerOnly page={MyListingsPage} /> },
+      { path: '/boost', element: <FarmerOnly page={BoostPage} /> },
+      { path: '/explore', element: <ExploreRoute /> },
+      { path: '/profile', element: <SignedInOnly page={ProfilePage} /> },
+      { path: '/privacy', element: <PolicyPage kind="privacy" /> },
+      { path: '/terms', element: <PolicyPage kind="terms" /> },
       { path: '*', element: <ComingSoonPage /> },
     ],
   },

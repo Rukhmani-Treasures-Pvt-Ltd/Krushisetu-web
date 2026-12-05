@@ -3,6 +3,7 @@ import { Smartphone, Sparkles } from 'lucide-react'
 import { Link, Navigate } from 'react-router'
 import Logo from '../../components/Logo.jsx'
 import { useAccount } from '../../lib/account.js'
+import { useT } from '../../lib/i18n.js'
 import AuthShell, { glassCard, primaryButton } from './AuthShell.jsx'
 
 function GoogleIcon() {
@@ -14,38 +15,39 @@ function GoogleIcon() {
 }
 
 function LoginPage() {
+  const { login: text } = useT()
   const [googleNote, setGoogleNote] = useState(false)
   if (useAccount()) return <Navigate to="/" replace />
 
   return (
     <AuthShell centered>
       <div className="text-center">
-        <Link to="/" aria-label="Krushisetu home" className="inline-block">
+        <Link to="/" aria-label={text.homeLabel} className="inline-block">
           <Logo className="mx-auto h-20 w-[77px] animate-breathe" />
         </Link>
         <h1 className="mt-5 text-3xl font-bold tracking-tight text-foreground">KrushiSetu</h1>
-        <p className="mt-1 text-muted">India's Trusted Agri Bridge</p>
+        <p className="mt-1 text-muted">{text.tagline}</p>
       </div>
 
       <section className={`mt-8 p-8 text-center ${glassCard}`}>
-        <h2 className="text-lg font-bold text-foreground">Welcome!</h2>
-        <p className="mt-2 text-muted">Are you a new user?</p>
+        <h2 className="text-lg font-bold text-foreground">{text.welcome}</h2>
+        <p className="mt-2 text-muted">{text.newUser}</p>
 
         <Link to="/signup" className={`mt-8 ${primaryButton}`}>
           <Sparkles className="size-5" aria-hidden="true" />
-          Yes, I'm New
+          {text.yesNew}
         </Link>
         <Link
           to="/login/phone"
           className="mt-4 flex h-14 w-full items-center justify-center gap-3 rounded-full border-2 border-primary/30 bg-[#f9fdfb] text-lg font-medium text-foreground transition hover:border-primary"
         >
           <Smartphone className="size-5" aria-hidden="true" />
-          No, Log in with OTP
+          {text.noOtp}
         </Link>
 
         <div className="mt-6 flex items-center gap-3 text-xs text-muted">
           <span className="h-px flex-1 bg-card-line" />
-          or
+          {text.or}
           <span className="h-px flex-1 bg-card-line" />
         </div>
         <button
@@ -54,24 +56,25 @@ function LoginPage() {
           className="mx-auto mt-4 flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-foreground transition hover:bg-primary-soft"
         >
           <GoogleIcon />
-          Continue with Google
+          {text.google}
         </button>
         {googleNote && (
           <p role="status" className="mt-3 text-sm text-muted">
-            Google sign-in will work once the backend is connected.
+            {text.googleNote}
           </p>
         )}
       </section>
 
       <p className="mt-6 text-center text-sm text-muted">
-        By continuing, you agree to our{' '}
+        {text.agreeStart}{' '}
         <Link to="/terms" className="text-accent hover:underline">
-          Terms
+          {text.terms}
         </Link>{' '}
-        and{' '}
+        {text.and}{' '}
         <Link to="/privacy" className="text-accent hover:underline">
-          Privacy Policy
+          {text.privacy}
         </Link>
+        {text.agreeEnd && ` ${text.agreeEnd}`}
       </p>
     </AuthShell>
   )

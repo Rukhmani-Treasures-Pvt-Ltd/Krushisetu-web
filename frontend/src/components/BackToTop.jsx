@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp } from 'lucide-react'
+import { useT } from '../lib/i18n.js'
 
 const RADIUS = 20
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
 // Appears after some scrolling; its ring fills as you read down the page.
 function BackToTop() {
+  const t = useT()
   const [visible, setVisible] = useState(false)
   const ring = useRef(null)
 
@@ -24,7 +26,7 @@ function BackToTop() {
   return (
     <button
       type="button"
-      aria-label="Back to top"
+      aria-label={t.backToTop}
       tabIndex={visible ? 0 : -1}
       aria-hidden={!visible}
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}

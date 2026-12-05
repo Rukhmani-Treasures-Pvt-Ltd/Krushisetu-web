@@ -1,0 +1,15 @@
+import { boostText } from '../i18n/boost.js'
+import { messages } from '../i18n/messages.js'
+import { siteMessages } from '../i18n/site.js'
+import { stateNames } from '../i18n/states.js'
+import { signupText } from '../pages/auth/signupText.js'
+import { useLanguage } from './language.js'
+
+// All text for one language: farmer pages, public pages, the sign-up form (`t.form`) and state names (`t.states`).
+const bundles = Object.fromEntries(
+  Object.keys(messages).map((id) => [id, { ...messages[id], ...siteMessages[id], form: signupText[id], states: stateNames[id], boost: boostText[id] }]),
+)
+
+export function useT() {
+  return bundles[useLanguage()] ?? bundles.en
+}

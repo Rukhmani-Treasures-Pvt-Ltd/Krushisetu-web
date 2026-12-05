@@ -3,11 +3,13 @@ import { ChevronDown } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import PhoneOtpField from '../../components/PhoneOtpField.jsx'
 import { findAccount, saveAccount } from '../../lib/account.js'
-import { indianStates } from '../../lib/indianStates.js'
+import { findStateIn, stateOptions } from '../../lib/indianStates.js'
+import { useT } from '../../lib/i18n.js'
+import { setLanguage, useLanguage } from '../../lib/language.js'
 import { toE164 } from '../../lib/phone.js'
 import AuthShell, { glassCard, primaryButton } from './AuthShell.jsx'
 import { roles } from './roles.js'
-import { languages, signupText } from './signupText.js'
+import { languages } from './signupText.js'
 
 const field =
   'h-12 w-full rounded-full border-2 border-[#e5e7e5] bg-[#fafafa] px-5 text-foreground outline-none transition placeholder:text-muted focus:border-primary focus:bg-white disabled:cursor-not-allowed disabled:opacity-50'
@@ -34,22 +36,23 @@ function SignupFormPage() {
   const { role } = useParams()
   const navigate = useNavigate()
   const [form, setForm] = useState(emptyForm)
-  const [language, setLanguage] = useState('en')
+  // Same choice as the header's language picker, so the whole site switches together.
+  const language = useLanguage()
+  const all = useT()
+  const t = all.form
   const [phoneVerified, setPhoneVerified] = useState(false)
 
   if (!Object.hasOwn(roles, role)) return <Navigate to="/signup" replace />
 
-  const t = signupText[language]
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   const required = [form.name.trim(), phoneVerified, form.state, form.district.trim()]
   const doneCount = required.filter(Boolean).length
   const canSubmit = doneCount === required.length
 
-  // Fill the state from the location text, e.g. "Nashik, Maharashtra".
+  // Fill the state from the location text, e.g. "Nashik, Maharashtra" or "नाशिक, महाराष्ट्र".
   function guessState() {
     if (form.state) return
-    const text = form.location.toLowerCase()
-    const match = indianStates.find((state) => text.includes(state.toLowerCase()))
+    const match = findStateIn(form.location)
     if (match) setForm({ ...form, state: match })
   }
 
@@ -134,9 +137,9 @@ function SignupFormPage() {
               <option value="" disabled>
                 {t.statePlaceholder}
               </option>
-              {indianStates.map((state) => (
-                <option key={state} value={state} className="text-foreground">
-                  {state}
+              {stateOptions(all).map(({ value, label }) => (
+                <option key={value} value={value} className="text-foreground">
+                  {label}
                 </option>
               ))}
             </select>

@@ -5,52 +5,67 @@ import CropCard from '../components/CropCard.jsx'
 import Reveal from '../components/Reveal.jsx'
 import { categories } from '../data/categories.js'
 import { listings } from '../data/listings.js'
+import { listingTitle } from '../data/sellOptions.js'
+import { toCardListing, usePublishedListings } from '../lib/cropListings.js'
+import { useT } from '../lib/i18n.js'
+
+// Farmers can list per Kg or Ton; compare prices per quintal.
+const perQuintal = (listing) => listing.pricePerQuintal ?? listing.price
 
 const sortOptions = {
-  nearest: { label: 'Nearest', icon: MapPin, compare: (a, b) => a.distance - b.distance },
-  'price-low': { label: 'Price: low to high', icon: IndianRupee, compare: (a, b) => a.price - b.price },
-  'price-high': { label: 'Price: high to low', icon: IndianRupee, compare: (a, b) => b.price - a.price },
-  rating: { label: 'Top rated', icon: Star, compare: (a, b) => b.seller.rating - a.seller.rating },
+  nearest: { icon: MapPin, compare: (a, b) => (a.distance ?? 1e9) - (b.distance ?? 1e9) },
+  'price-low': { icon: IndianRupee, compare: (a, b) => perQuintal(a) - perQuintal(b) },
+  'price-high': { icon: IndianRupee, compare: (a, b) => perQuintal(b) - perQuintal(a) },
+  rating: { icon: Star, compare: (a, b) => (b.seller.rating ?? 0) - (a.seller.rating ?? 0) },
 }
 
 const filterOptions = [
-  { key: 'verified', label: 'Verified sellers' },
-  { key: 'delivery', label: 'Delivery available' },
+  { key: 'verified', label: 'verifiedSellers' },
+  { key: 'delivery', label: 'deliveryAvailable' },
 ]
 
 const views = [
-  { id: 'grid', label: 'Grid view', icon: Grid3x3 },
-  { id: 'list', label: 'List view', icon: List },
+  { id: 'grid', label: 'gridView', icon: Grid3x3 },
+  { id: 'list', label: 'listView', icon: List },
 ]
 
-function matchesQuery(listing, query) {
+// Matches English names as well as the names shown in the reader's language.
+function matchesQuery(listing, query, t) {
   const category = categories.find(({ id }) => id === listing.category)
-  const text = [listing.name, listing.variety, listing.location, category?.label].join(' ').toLowerCase()
+  const { source } = listing
+  const translatedName = source && listingTitle(source, t.categories[source.category])
+  const text = [listing.name, translatedName, listing.variety, listing.location, category?.label, t.exploreCategories[listing.category]]
+    .join(' ')
+    .toLowerCase()
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
 }
 
 function ExplorePage() {
+  const t = useT()
+  const text = t.explore
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState('grid')
   const [sortId, setSortId] = useState('nearest')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [filters, setFilters] = useState({})
   const searchRef = useRef(null)
+  const published = usePublishedListings()
 
   const query = (params.get('q') ?? '').trim()
   const category = categories.find(({ id }) => id === params.get('category'))
   const SortIcon = sortOptions[sortId].icon
   const activeFilters = filterOptions.filter(({ key }) => filters[key]).length
 
-  const results = listings
+  const results = [...published.map(toCardListing), ...listings]
     .filter(
       (listing) =>
-        matchesQuery(listing, query) &&
+        matchesQuery(listing, query, t) &&
         (!category || listing.category === category.id) &&
         (!filters.verified || listing.seller.verified) &&
         (!filters.delivery || listing.delivery),
     )
-    .sort(sortOptions[sortId].compare)
+    // Boosted listings stay on top whatever the sort; each group is sorted as chosen.
+    .sort((a, b) => Number(Boolean(b.boosted)) - Number(Boolean(a.boosted)) || sortOptions[sortId].compare(a, b))
 
   // Keep the box in step with the URL, but never overwrite what is being typed.
   useEffect(() => {
@@ -71,7 +86,7 @@ function ExplorePage() {
 
   return (
     <main>
-      <h1 className="sr-only">Explore crops</h1>
+      <h1 className="sr-only">{text.title}</h1>
 
       <div className="border-b border-card-line">
         <div className="mx-auto max-w-screen-2xl px-4 py-4">
@@ -87,8 +102,8 @@ function ExplorePage() {
             <input
               ref={searchRef}
               type="search"
-              aria-label="Search crop, livestock, fertilizer"
-              placeholder="Search crop, livestock, fertilizer..."
+              aria-label={text.searchLabel}
+              placeholder={text.searchPlaceholder}
               defaultValue={query}
               onChange={(event) => setParam('q', event.target.value)}
               className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
@@ -104,21 +119,21 @@ function ExplorePage() {
               className="flex h-9 items-center gap-2 rounded-2xl border-2 border-primary/20 px-4 text-xs font-semibold text-foreground transition hover:bg-primary-soft"
             >
               <SlidersHorizontal className="size-4" aria-hidden="true" />
-              Filters{activeFilters > 0 && ` (${activeFilters})`}
+              {text.filters}{activeFilters > 0 && ` (${activeFilters})`}
             </button>
 
             <div className="relative flex items-center">
               <ArrowUpDown className="pointer-events-none absolute left-3 size-4 text-muted" aria-hidden="true" />
               <SortIcon className="pointer-events-none absolute left-9 size-4" aria-hidden="true" />
               <select
-                aria-label="Sort by"
+                aria-label={text.sortBy}
                 value={sortId}
                 onChange={(event) => setSortId(event.target.value)}
                 className="field-sizing-content h-10 min-w-40 cursor-pointer appearance-none rounded-xl border border-card-line bg-transparent pr-9 pl-[60px] text-sm text-foreground"
               >
-                {Object.entries(sortOptions).map(([id, { label }]) => (
+                {Object.keys(sortOptions).map((id) => (
                   <option key={id} value={id}>
-                    {label}
+                    {text.sorts[id]}
                   </option>
                 ))}
               </select>
@@ -130,7 +145,7 @@ function ExplorePage() {
                 <button
                   key={id}
                   type="button"
-                  aria-label={label}
+                  aria-label={text[label]}
                   aria-pressed={view === id}
                   onClick={() => setView(id)}
                   className={`grid size-8 place-items-center rounded-xl transition ${view === id ? 'bg-primary text-white' : 'text-foreground hover:bg-white'}`}
@@ -151,7 +166,7 @@ function ExplorePage() {
                     onChange={(event) => setFilters({ ...filters, [key]: event.target.checked })}
                     className="size-4 accent-primary"
                   />
-                  {label}
+                  {text[label]}
                 </label>
               ))}
             </div>
@@ -160,9 +175,9 @@ function ExplorePage() {
       </div>
 
       <div className="mx-auto max-w-screen-2xl px-4 pt-6 pb-16">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">Categories</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">{text.categories}</h2>
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {categories.map(({ id, label, count, icon: Icon, color }, i) => {
+          {categories.map(({ id, count, icon: Icon, color }, i) => {
             const selected = category?.id === id
             return (
               <button
@@ -176,16 +191,16 @@ function ExplorePage() {
                 <span className={`mb-3 grid size-12 place-items-center rounded-full transition duration-300 group-hover:scale-110 group-hover:rotate-6 ${color}`}>
                   <Icon className="size-6" aria-hidden="true" />
                 </span>
-                <span className="text-sm font-medium text-foreground">{label}</span>
-                <span className="mt-0.5 text-xs text-muted">{count.toLocaleString('en-IN')} listings</span>
+                <span className="text-sm font-medium text-foreground">{t.exploreCategories[id]}</span>
+                <span className="mt-0.5 text-xs text-muted">{text.categoryCount(count.toLocaleString('en-IN'))}</span>
               </button>
             )
           })}
         </div>
 
-        <h2 className="mt-6 text-xl font-bold tracking-tight text-foreground">{category?.label ?? 'All Listings'}</h2>
+        <h2 className="mt-6 text-xl font-bold tracking-tight text-foreground">{category ? t.exploreCategories[category.id] : text.allListings}</h2>
         <p role="status" className="text-sm text-muted">
-          {results.length} {results.length === 1 ? 'result' : 'results'} found
+          {text.results(results.length)}
         </p>
 
         {results.length > 0 ? (
@@ -198,7 +213,7 @@ function ExplorePage() {
           </div>
         ) : (
           <div className="py-16 text-center">
-            <p className="text-muted">No crops match your search.</p>
+            <p className="text-muted">{text.noMatch}</p>
             <button
               type="button"
               onClick={() => {
@@ -207,7 +222,7 @@ function ExplorePage() {
               }}
               className="mt-4 rounded-2xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90"
             >
-              Show all listings
+              {text.showAll}
             </button>
           </div>
         )}

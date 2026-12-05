@@ -28,7 +28,7 @@ function OtpInput({ value, onChange, disabled, label }) {
           type="text"
           inputMode="numeric"
           autoComplete={i === 0 ? 'one-time-code' : 'off'}
-          aria-label={`${label} digit ${i + 1}`}
+          aria-label={`${label} ${i + 1}`}
           disabled={disabled}
           value={value[i] ?? ''}
           onFocus={(event) => event.target.select()}

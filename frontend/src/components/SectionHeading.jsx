@@ -1,8 +1,11 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
+import { useT } from '../lib/i18n.js'
 import Reveal from './Reveal.jsx'
 
-function SectionHeading({ icon, title, linkLabel = 'See All', actions }) {
+function SectionHeading({ icon, title, linkLabel, actions }) {
+  const t = useT()
+  const label = linkLabel ?? t.landing.seeAll
   return (
     <Reveal className="mb-6 flex items-center justify-between gap-4">
       <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground">
@@ -13,10 +16,10 @@ function SectionHeading({ icon, title, linkLabel = 'See All', actions }) {
         {actions}
         <Link
           to="/explore"
-          aria-label={`${linkLabel}: ${title}`}
+          aria-label={`${label}: ${title}`}
           className="group flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
         >
-          {linkLabel}
+          {label}
           <ArrowRight className="size-4 transition duration-300 group-hover:translate-x-1" aria-hidden="true" />
         </Link>
       </div>

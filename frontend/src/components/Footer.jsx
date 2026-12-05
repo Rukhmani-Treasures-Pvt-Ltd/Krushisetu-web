@@ -1,32 +1,35 @@
 import { Link } from 'react-router'
+import { useT } from '../lib/i18n.js'
 
+// Labels are keys into t.footer, except the contact details, which are shown as they are.
 const columns = [
   {
-    title: 'For Farmers',
+    title: 'forFarmers',
     links: [
-      { label: 'How to Sell', href: '/#how-it-works' },
-      { label: 'Boost Listings', href: '/boost' },
-      { label: 'Pricing', href: '/pricing' },
+      { label: 'howToSell', href: '/#how-it-works' },
+      { label: 'boostListings', href: '/boost' },
+      { label: 'pricing', href: '/pricing' },
     ],
   },
   {
-    title: 'For Buyers',
+    title: 'forBuyers',
     links: [
-      { label: 'How to Buy', href: '/#how-it-works' },
-      { label: 'Subscription Plans', href: '/plans' },
-      { label: 'Browse', href: '/explore' },
+      { label: 'howToBuy', href: '/#how-it-works' },
+      { label: 'plans', href: '/plans' },
+      { label: 'browse', href: '/explore' },
     ],
   },
   {
-    title: 'Contact',
+    title: 'contact',
     links: [
-      { label: 'support@krushisetu.com', href: 'mailto:support@krushisetu.com' },
-      { label: '+91 888 888 8888', href: 'tel:+918888888888' },
+      { text: 'support@krushisetu.com', href: 'mailto:support@krushisetu.com' },
+      { text: '+91 888 888 8888', href: 'tel:+918888888888' },
     ],
   },
 ]
 
 function Footer() {
+  const { footer } = useT()
   return (
     <footer className="bg-stone-950 px-4 py-12 font-body text-sm text-stone-400">
       <div className="mx-auto max-w-6xl">
@@ -38,17 +41,17 @@ function Footer() {
               </span>
               KrushiSetu
             </p>
-            <p className="mt-4">Farm to Market Direct</p>
+            <p className="mt-4">{footer.tagline}</p>
           </div>
 
           {columns.map(({ title, links }) => (
             <div key={title}>
-              <h2 className="font-heading text-base font-semibold tracking-tight text-white">{title}</h2>
+              <h2 className="font-heading text-base font-semibold tracking-tight text-white">{footer[title]}</h2>
               <ul className="mt-3 space-y-2">
-                {links.map(({ label, href }) => (
-                  <li key={label}>
+                {links.map(({ label, text, href }) => (
+                  <li key={href + (label ?? text)}>
                     <Link to={href} className="transition hover:text-white">
-                      {label}
+                      {text ?? footer[label]}
                     </Link>
                   </li>
                 ))}
@@ -57,7 +60,7 @@ function Footer() {
           ))}
         </div>
 
-        <p className="mt-8 border-t border-stone-800 pt-8 text-center">© 2026 KrushiSetu. All rights reserved.</p>
+        <p className="mt-8 border-t border-stone-800 pt-8 text-center">{footer.rights}</p>
       </div>
     </footer>
   )

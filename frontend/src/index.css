@@ -177,7 +177,7 @@ html {
 
 /* Children fade up one after another. */
 .stagger > * {
-  animation: var(--animate-fade-up) both;
+  animation: var(--animate-fade-up);
 }
 .stagger > :nth-child(2) { animation-delay: 60ms; }
 .stagger > :nth-child(3) { animation-delay: 120ms; }
