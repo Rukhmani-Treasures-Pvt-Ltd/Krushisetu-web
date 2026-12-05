@@ -1,0 +1,179 @@
+import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import PhoneOtpField from '../../components/PhoneOtpField.jsx'
+import { findAccount, saveAccount } from '../../lib/account.js'
+import { indianStates } from '../../lib/indianStates.js'
+import { toE164 } from '../../lib/phone.js'
+import AuthShell, { primaryButton } from './AuthShell.jsx'
+import { roles } from './roles.js'
+import { languages, signupText } from './signupText.js'
+
+const field =
+  'h-12 w-full rounded-full border-2 border-[#e5e7e5] bg-[#fafafa] px-5 text-foreground outline-none transition placeholder:text-muted focus:border-primary focus:bg-white disabled:cursor-not-allowed disabled:opacity-50'
+
+const emptyForm = { name: '', phone: '', location: '', state: '', district: '', taluka: '', village: '' }
+
+function Field({ label, htmlFor, error, children }) {
+  return (
+    <div>
+      <label htmlFor={htmlFor} className="mb-2 block text-sm font-medium text-foreground">
+        {label}
+      </label>
+      {children}
+      {error && (
+        <p id={`${htmlFor}-error`} className="mt-1.5 pl-5 text-xs text-red-600">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function SignupFormPage() {
+  const { role } = useParams()
+  const navigate = useNavigate()
+  const [form, setForm] = useState(emptyForm)
+  const [language, setLanguage] = useState('en')
+  const [phoneVerified, setPhoneVerified] = useState(false)
+
+  if (!Object.hasOwn(roles, role)) return <Navigate to="/signup" replace />
+
+  const t = signupText[language]
+  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
+  const canSubmit = form.name.trim() && phoneVerified && form.state && form.district.trim()
+
+  // Fill the state from the location text, e.g. "Nashik, Maharashtra".
+  function guessState() {
+    if (form.state) return
+    const text = form.location.toLowerCase()
+    const match = indianStates.find((state) => text.includes(state.toLowerCase()))
+    if (match) setForm({ ...form, state: match })
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault()
+    if (!canSubmit) return
+    const trimmed = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]))
+    saveAccount({ ...trimmed, phone: toE164(form.phone), role, language, createdAt: new Date().toISOString() })
+    navigate('/signup/done', { replace: true })
+  }
+
+  return (
+    <AuthShell theme={role} back="/signup" backLabel={t.back} step={2}>
+      <div lang={language} className="text-center">
+        <span className="mx-auto grid size-16 place-items-center rounded-full bg-primary-soft text-primary">
+          {(() => {
+            const Icon = roles[role].icon
+            return <Icon className="size-8" aria-hidden="true" />
+          })()}
+        </span>
+        <h1 className="mt-5 text-3xl font-bold tracking-tight text-foreground">{t.title}</h1>
+        <p className="mt-2 text-muted">{t.subtitle[role]}</p>
+      </div>
+
+      <form
+        lang={language}
+        noValidate
+        onSubmit={handleSubmit}
+        className="mt-8 space-y-6 rounded-[32px] border border-card-line bg-white p-6 shadow-lg shadow-black/5 sm:p-8"
+      >
+        <Field label={t.name} htmlFor="name">
+          <input id="name" required autoComplete="name" value={form.name} onChange={set('name')} placeholder={t.namePlaceholder} className={field} />
+        </Field>
+
+        <PhoneOtpField
+          id="phone"
+          label={t.phone}
+          t={t}
+          phone={form.phone}
+          onPhoneChange={(phone) => setForm({ ...form, phone })}
+          verified={phoneVerified}
+          onVerified={setPhoneVerified}
+          precheck={(phone) =>
+            findAccount(phone) && (
+              <>
+                {t.alreadyRegistered}{' '}
+                <Link to="/login/phone" className="font-semibold underline">
+                  {t.logInInstead}
+                </Link>
+              </>
+            )
+          }
+        />
+
+        <Field label={t.location} htmlFor="location">
+          <input id="location" value={form.location} onChange={set('location')} onBlur={guessState} placeholder={t.locationPlaceholder} className={field} />
+        </Field>
+
+        <Field label={t.state} htmlFor="state">
+          <div className="relative">
+            <select
+              id="state"
+              required
+              value={form.state}
+              onChange={set('state')}
+              className={`${field} cursor-pointer appearance-none bg-white pr-12 ${form.state ? '' : 'text-muted'}`}
+            >
+              <option value="" disabled>
+                {t.statePlaceholder}
+              </option>
+              {indianStates.map((state) => (
+                <option key={state} value={state} className="text-foreground">
+                  {state}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute top-1/2 right-5 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          </div>
+        </Field>
+
+        <Field label={t.district} htmlFor="district">
+          <input
+            id="district"
+            required
+            disabled={!form.state}
+            value={form.district}
+            onChange={set('district')}
+            placeholder={form.state ? t.districtPlaceholder : t.districtLocked}
+            className={`${field} bg-white`}
+          />
+        </Field>
+
+        <div className="grid grid-cols-2 gap-4">
+          <Field label={t.taluka} htmlFor="taluka">
+            <input id="taluka" value={form.taluka} onChange={set('taluka')} placeholder={t.talukaPlaceholder} className={`${field} bg-white`} />
+          </Field>
+          <Field label={t.village} htmlFor="village">
+            <input id="village" value={form.village} onChange={set('village')} placeholder={t.villagePlaceholder} className={`${field} bg-white`} />
+          </Field>
+        </div>
+
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-foreground">{t.language}</legend>
+          <div className="grid grid-cols-3 gap-3">
+            {languages.map(({ id, label }) => (
+              <label
+                key={id}
+                lang={id}
+                className={`flex h-11 cursor-pointer items-center justify-center rounded-full text-sm transition has-focus-visible:ring-2 has-focus-visible:ring-primary ${language === id ? 'bg-primary font-medium text-white' : 'bg-[#f4f4f4] text-muted hover:bg-primary-soft'}`}
+              >
+                <input type="radio" name="language" value={id} checked={language === id} onChange={() => setLanguage(id)} className="sr-only" />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div>
+          <button type="submit" disabled={!canSubmit} className={primaryButton}>
+            {t.submit}
+          </button>
+          {!phoneVerified && <p className="mt-2 text-center text-xs text-muted">{t.verifyFirst}</p>}
+        </div>
+      </form>
+    </AuthShell>
+  )
+}
+
+export default SignupFormPage

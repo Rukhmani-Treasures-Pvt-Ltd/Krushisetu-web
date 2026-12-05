@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import logo from '../assets/logo.svg'
+import { signOut, useAccount } from '../lib/account.js'
 
 const navLinks = [
   { label: 'Home', href: '/', className: 'px-4 text-muted hover:text-primary' },
@@ -23,8 +24,25 @@ function NavLinks({ onNavigate }) {
   ))
 }
 function AuthButtons() {
+  const account = useAccount()
   const base =
     'flex h-9 min-w-[62px] flex-1 items-center justify-center rounded-2xl px-2 text-xs font-semibold whitespace-nowrap transition md:flex-none'
+
+  if (account) {
+    return (
+      <>
+        <span className="flex h-9 min-w-0 flex-1 items-center gap-2 text-xs font-semibold text-foreground md:flex-none">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-soft text-primary" aria-hidden="true">
+            {account.name[0].toUpperCase()}
+          </span>
+          <span className="truncate md:max-w-32">Hi, {account.name.split(' ')[0]}</span>
+        </span>
+        <button type="button" onClick={signOut} className={`${base} border border-primary text-primary hover:bg-primary-soft`}>
+          Log out
+        </button>
+      </>
+    )
+  }
 
   return (
     <>
@@ -63,7 +81,7 @@ function Header() {
             EN
           </button>
 
-          <div className="hidden gap-1 md:flex">
+          <div className="hidden items-center gap-1 md:flex">
             <AuthButtons />
           </div>
 

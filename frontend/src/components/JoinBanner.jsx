@@ -8,10 +8,10 @@ function JoinBanner() {
       <h2 className="font-heading text-3xl font-bold tracking-tight">Ready to Start?</h2>
       <p className="mt-4 text-stone-300">Join thousands of farmers and buyers on KrushiSetu</p>
       <div className="mt-8 flex flex-wrap justify-center gap-4">
-        <Link to="/signup" className={`${button} bg-primary-dark hover:bg-primary-dark/80`}>
+        <Link to="/signup/farmer" className={`${button} bg-primary-dark hover:bg-primary-dark/80`}>
           I'm a Farmer
         </Link>
-        <Link to="/signup" className={`${button} border border-white hover:bg-white/10`}>
+        <Link to="/signup/buyer" className={`${button} border border-white hover:bg-white/10`}>
           I'm a Buyer
         </Link>
       </div>

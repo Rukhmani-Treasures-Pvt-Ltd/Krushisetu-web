@@ -32,3 +32,15 @@
     cursor: pointer;
   }
 }
+
+/* Buyers get the earthy brown palette; farmers keep the default green. */
+@theme {
+  --color-accent: #16a249;
+}
+
+.theme-buyer {
+  --color-primary: #442520;
+  --color-primary-soft: #f4ece6;
+  --color-foreground: #442520;
+  --color-accent: #9c9630;
+}
