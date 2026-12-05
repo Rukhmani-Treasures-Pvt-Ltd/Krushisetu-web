@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { categories } from '../data/categories.js'
+import { listings as sampleListings, sponsoredListings } from '../data/listings.js'
 import { findCategory, findUnit, listingTitle } from '../data/sellOptions.js'
 import { findAccount } from './account.js'
 
@@ -69,6 +70,17 @@ export function deleteListing(id) {
   write(read().filter((listing) => listing.id !== id))
 }
 
+// Every listing a buyer can open: farmers' published listings first, then the sample data.
+export function useCardListings() {
+  const published = usePublishedListings()
+  return useMemo(() => {
+    const cards = published.map(toCardListing)
+    const all = [...cards, ...sampleListings]
+    const lookup = new Map([...all, ...sponsoredListings].map((listing) => [listing.id, listing]))
+    return { cards, all, find: (id) => lookup.get(id) ?? null }
+  }, [published])
+}
+
 // Shapes a farmer's listing like the sample listings, so CropCard and Explore can show it.
 export function toCardListing(listing) {
   const category = findCategory(listing.category)
@@ -88,7 +100,7 @@ export function toCardListing(listing) {
     quantity: listing.quantity,
     location: listing.location,
     delivery: listing.delivery !== 'pickup',
-    seller: { name: owner?.name ?? 'Farmer', verified: false },
+    seller: { name: owner?.name ?? 'Farmer', photo: owner?.photo, verified: false },
     // Same check as boostEnds() in boost.js (not imported, to avoid a circular import).
     boosted: Boolean(listing.boost) && Date.parse(listing.boost.until) > Date.now(),
     // The original listing, so the card can show its crop name in the reader's language.

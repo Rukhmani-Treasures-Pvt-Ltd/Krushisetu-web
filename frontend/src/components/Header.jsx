@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, Check, ChevronDown, Globe, Leaf, LogOut, MapPin, Package, Search, UserRound } from 'lucide-react'
+import { Bell, Check, ChevronDown, CreditCard, Globe, Heart, Leaf, LogOut, MapPin, Package, Phone, Search, UserRound } from 'lucide-react'
 import { Form, Link, NavLink, useLocation } from 'react-router'
 import logo from '../assets/logo.svg'
 import Avatar from './Avatar.jsx'
@@ -14,13 +14,14 @@ function navLinksFor(account) {
     { key: 'home', href: '/' },
     // Farmers sell rather than browse, so they get Sell instead of Explore.
     account?.role === 'farmer' ? { key: 'sell', href: '/sell' } : { key: 'explore', href: '/explore' },
+    account?.role === 'buyer' && { key: 'contacts', href: '/contacts', label: (t) => t.buyer.myContacts },
     { key: account ? 'carbon' : 'carbonCredits', href: '/carbon-credits', carbon: true },
-  ]
+  ].filter(Boolean)
 }
 
 function NavLinks({ account, onNavigate }) {
   const t = useT()
-  return navLinksFor(account).map(({ key, href, carbon }) => (
+  return navLinksFor(account).map(({ key, href, carbon, label }) => (
     <NavLink
       key={key}
       to={href}
@@ -33,7 +34,7 @@ function NavLinks({ account, onNavigate }) {
       }
     >
       {carbon && <Leaf className="size-4" aria-hidden="true" />}
-      {t.nav[key]}
+      {label ? label(t) : t.nav[key]}
     </NavLink>
   ))
 }
@@ -129,6 +130,12 @@ function AccountControls({ account }) {
         </span>
       )}
 
+      {account.role === 'buyer' && (
+        <Link to="/plans" className="hidden h-10 items-center rounded-full px-2 text-sm font-semibold text-amber-600 transition hover:bg-amber-50 xl:flex">
+          {t.buyer.plans}
+        </Link>
+      )}
+
       <LanguagePicker />
 
       <div ref={bell.ref} className="relative">
@@ -180,6 +187,22 @@ function AccountControls({ account }) {
                   <Package className="size-4" aria-hidden="true" />
                   {t.common.myListings}
                 </Link>
+              )}
+              {account.role === 'buyer' && (
+                <>
+                  <Link to="/contacts" onClick={() => menu.setOpen(false)} className={`${menuItem} text-foreground hover:bg-primary-soft/50`}>
+                    <Phone className="size-4" aria-hidden="true" />
+                    {t.buyer.myContacts}
+                  </Link>
+                  <Link to="/profile" onClick={() => menu.setOpen(false)} className={`${menuItem} text-foreground hover:bg-primary-soft/50`}>
+                    <Heart className="size-4" aria-hidden="true" />
+                    {t.buyer.profile.saved}
+                  </Link>
+                  <Link to="/plans" onClick={() => menu.setOpen(false)} className={`${menuItem} text-amber-700 hover:bg-amber-50`}>
+                    <CreditCard className="size-4" aria-hidden="true" />
+                    {t.buyer.plansPage.title}
+                  </Link>
+                </>
               )}
               <button
                 type="button"

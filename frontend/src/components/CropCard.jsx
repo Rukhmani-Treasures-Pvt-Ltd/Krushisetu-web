@@ -1,9 +1,11 @@
-import { useState } from 'react'
 import { BadgeCheck, Heart, MapPin, MessageCircle, Phone, Sprout, Star, Truck } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
+import { useAccount } from '../lib/account.js'
+import { findContact, isSaved, toggleSaved } from '../lib/buyer.js'
 import { useT } from '../lib/i18n.js'
 import { useTilt } from '../lib/motion.js'
+import { useListingLink } from '../lib/listingLink.js'
 
 const pill = 'flex h-[21px] items-center gap-1 rounded-full bg-white/90 px-2.5 text-[10px] font-semibold'
 const contactButton =
@@ -11,7 +13,11 @@ const contactButton =
 
 function CropCard({ listing, sponsored = false, row = false }) {
   const t = useT()
-  const [saved, setSaved] = useState(false)
+  const account = useAccount()
+  const navigate = useNavigate()
+  const open = useListingLink()
+  const saved = isSaved(account, listing.id)
+  const contact = findContact(account, listing.id)
   const tilt = useTilt(5)
   const { image, grade, price, quantity, location, distance, delivery, seller, source } = listing
   // Farmers' own listings carry their source, so the crop name and group can be translated.
@@ -25,6 +31,7 @@ function CropCard({ listing, sponsored = false, row = false }) {
       ref={row ? undefined : tilt}
       className={`group relative h-full overflow-hidden rounded-[32px] border border-card-line bg-white shadow-sm hover:shadow-xl hover:shadow-black/10 ${row ? 'transition duration-300 hover:-translate-y-1 sm:flex' : 'tilt'}`}
     >
+      <Link {...open(listing.id)} aria-label={t.buyer.dialog.open(name)} className="absolute inset-0 z-[1] rounded-[32px]" />
       <div className={`relative aspect-4/3 overflow-hidden bg-primary-soft ${row ? 'sm:aspect-auto sm:w-64 sm:shrink-0' : ''}`}>
         {image ? (
           <img src={image} alt={name} loading="lazy" className="absolute inset-0 size-full object-cover transition duration-700 ease-out group-hover:scale-105" />
@@ -64,8 +71,8 @@ function CropCard({ listing, sponsored = false, row = false }) {
           type="button"
           aria-label={t.card.save(name)}
           aria-pressed={saved}
-          onClick={() => setSaved((value) => !value)}
-          className="absolute top-3 right-3 grid size-8 place-items-center rounded-full bg-white/90 text-muted shadow-sm transition hover:scale-110 hover:bg-white active:scale-90"
+          onClick={() => (account ? toggleSaved(account, listing.id) : navigate('/login'))}
+          className="absolute top-3 right-3 z-[2] grid size-8 place-items-center rounded-full bg-white/90 text-muted shadow-sm transition hover:scale-110 hover:bg-white active:scale-90"
         >
           <Heart key={saved} className={`size-4 ${saved ? 'animate-pop fill-red-500 text-red-500' : ''}`} aria-hidden="true" />
         </button>
@@ -121,15 +128,37 @@ function CropCard({ listing, sponsored = false, row = false }) {
         </div>
 
         {!sponsored && (
-          <div className="mt-5 flex gap-2">
-            <Link to="/login" aria-label={t.card.callLabel(seller.name)} className={`${contactButton} bg-primary`}>
-              <Phone className="size-4" aria-hidden="true" />
-              {t.card.call}
-            </Link>
-            <Link to="/login" aria-label={t.card.whatsappLabel(seller.name)} className={`${contactButton} bg-whatsapp`}>
-              <MessageCircle className="size-4" aria-hidden="true" />
-              {t.card.whatsapp}
-            </Link>
+          <div className="relative z-[2] mt-5 flex gap-2">
+            {contact ? (
+              <>
+                <a href={`tel:${contact.phone}`} aria-label={t.card.callLabel(seller.name)} className={`${contactButton} bg-primary`}>
+                  <Phone className="size-4" aria-hidden="true" />
+                  {t.card.call}
+                </a>
+                <a
+                  href={`https://wa.me/${contact.phone.replace(/D/g, '')}?text=${encodeURIComponent(t.buyer.dialog.whatsappText(name))}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={t.card.whatsappLabel(seller.name)}
+                  className={`${contactButton} bg-whatsapp`}
+                >
+                  <MessageCircle className="size-4" aria-hidden="true" />
+                  {t.card.whatsapp}
+                </a>
+              </>
+            ) : (
+              <>
+                {/* Not unlocked yet: both open the listing, where the number can be unlocked. */}
+                <Link {...open(listing.id)} aria-label={t.card.callLabel(seller.name)} className={`${contactButton} bg-primary`}>
+                  <Phone className="size-4" aria-hidden="true" />
+                  {t.card.call}
+                </Link>
+                <Link {...open(listing.id)} aria-label={t.card.whatsappLabel(seller.name)} className={`${contactButton} bg-whatsapp`}>
+                  <MessageCircle className="size-4" aria-hidden="true" />
+                  {t.card.whatsapp}
+                </Link>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, Outlet, ScrollRestoration, useLocation }
 import { RouterProvider } from 'react-router/dom'
 import BackToTop from './components/BackToTop.jsx'
 import Header from './components/Header.jsx'
+import { ListingDialogHost } from './components/ListingDialog.jsx'
 import { useAccount } from './lib/account.js'
 import ComingSoonPage from './pages/ComingSoonPage.jsx'
 import ExplorePage from './pages/ExplorePage.jsx'
@@ -13,6 +14,9 @@ import LoginPhonePage from './pages/auth/LoginPhonePage.jsx'
 import RolePage from './pages/auth/RolePage.jsx'
 import SignupDonePage from './pages/auth/SignupDonePage.jsx'
 import SignupFormPage from './pages/auth/SignupFormPage.jsx'
+import BuyerHomePage from './pages/buyer/BuyerHomePage.jsx'
+import ContactsPage from './pages/buyer/ContactsPage.jsx'
+import PlansPage from './pages/buyer/PlansPage.jsx'
 import BoostPage from './pages/farmer/BoostPage.jsx'
 import DashboardPage from './pages/farmer/DashboardPage.jsx'
 import MyListingsPage from './pages/farmer/MyListingsPage.jsx'
@@ -34,16 +38,19 @@ function Layout() {
     <>
       <Header />
       <Page />
+      <ListingDialogHost />
       <BackToTop />
       <ScrollRestoration />
     </>
   )
 }
 
-// Farmers see their dashboard at "/"; everyone else sees the landing page.
+// "/" is the farmer's dashboard, the buyer's home, or the landing page for visitors.
 function HomePage() {
   const account = useAccount()
-  return account?.role === 'farmer' ? <DashboardPage account={account} /> : <LandingPage />
+  if (account?.role === 'farmer') return <DashboardPage account={account} />
+  if (account?.role === 'buyer') return <BuyerHomePage account={account} />
+  return <LandingPage />
 }
 
 // Pages only a signed-in farmer can open.
@@ -51,6 +58,14 @@ function FarmerOnly({ page: Page }) {
   const account = useAccount()
   if (!account) return <Navigate to="/login" replace />
   if (account.role !== 'farmer') return <Navigate to="/" replace />
+  return <Page account={account} />
+}
+
+// Pages only a signed-in buyer can open.
+function BuyerOnly({ page: Page }) {
+  const account = useAccount()
+  if (!account) return <Navigate to="/login" replace />
+  if (account.role !== 'buyer') return <Navigate to="/" replace />
   return <Page account={account} />
 }
 
@@ -97,6 +112,8 @@ const router = createBrowserRouter([
       { path: '/my-listings', element: <FarmerOnly page={MyListingsPage} /> },
       { path: '/boost', element: <FarmerOnly page={BoostPage} /> },
       { path: '/explore', element: <ExploreRoute /> },
+      { path: '/plans', element: <BuyerOnly page={PlansPage} /> },
+      { path: '/contacts', element: <BuyerOnly page={ContactsPage} /> },
       { path: '/profile', element: <SignedInOnly page={ProfilePage} /> },
       { path: '/privacy', element: <PolicyPage kind="privacy" /> },
       { path: '/terms', element: <PolicyPage kind="terms" /> },

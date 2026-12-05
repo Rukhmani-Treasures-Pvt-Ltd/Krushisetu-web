@@ -1,0 +1,118 @@
+import { ChevronRight, CreditCard, Leaf, Phone, Star } from 'lucide-react'
+import { Link } from 'react-router'
+import CropCard from '../../components/CropCard.jsx'
+import Reveal from '../../components/Reveal.jsx'
+import { categories } from '../../data/categories.js'
+import { sponsoredListings } from '../../data/listings.js'
+import { contactCredits } from '../../lib/buyer.js'
+import { useCardListings } from '../../lib/cropListings.js'
+import { useT } from '../../lib/i18n.js'
+
+function SectionTitle({ icon, title, t }) {
+  return (
+    <div className="mb-5 flex items-center justify-between gap-4">
+      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
+        {icon}
+        {title}
+      </h2>
+      <Link to="/explore" className="group flex shrink-0 items-center gap-1 text-sm font-medium text-foreground hover:text-primary">
+        {t.common.viewAll}
+        <ChevronRight className="size-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
+      </Link>
+    </div>
+  )
+}
+
+function ContactsBanner({ t, credits }) {
+  const text = t.buyer.home
+  return (
+    <section className="flex animate-fade-up flex-wrap items-center gap-4 rounded-2xl border-2 border-amber-200 bg-amber-50/60 p-4 sm:flex-nowrap">
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-amber-500 text-white">
+        {credits > 0 ? <Phone className="size-5" aria-hidden="true" /> : <CreditCard className="size-5" aria-hidden="true" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 className="font-semibold text-amber-700">{credits > 0 ? text.creditsTitle(credits) : text.subscribeTitle}</h2>
+        <p className="text-sm text-amber-700/80">{credits > 0 ? text.creditsText : text.subscribeText}</p>
+      </div>
+      <Link
+        to="/plans"
+        className="shine ml-auto rounded-full bg-amber-500 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-amber-500/20 transition hover:-translate-y-0.5 hover:bg-amber-600"
+      >
+        {credits > 0 ? text.buyMore : text.subscribe}
+      </Link>
+    </section>
+  )
+}
+
+// Home page for a signed-in buyer.
+function BuyerHomePage({ account }) {
+  const t = useT()
+  const { cards, all } = useCardListings()
+  const sponsored = [...cards.filter((listing) => listing.boosted), ...sponsoredListings].slice(0, 4)
+  const recent = all.slice(0, 8)
+
+  return (
+    <main className="min-h-[calc(100svh-4rem)] bg-[#fafbfa]">
+      <div className="mx-auto max-w-6xl space-y-10 px-4 py-6 md:py-8">
+        <ContactsBanner t={t} credits={contactCredits(account)} />
+
+        <nav aria-label={t.explore.categories} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {categories.map(({ id, count, icon: Icon, color }, i) => (
+            <Link
+              key={id}
+              to={`/explore?category=${id}`}
+              style={{ animationDelay: `${i * 30}ms` }}
+              className="group flex animate-fade-up items-center gap-3 rounded-full bg-white p-1.5 pr-4 shadow-sm ring-1 ring-card-line transition hover:-translate-y-0.5 hover:shadow-md"
+            >
+              <span className={`grid size-11 shrink-0 place-items-center rounded-full transition group-hover:scale-110 ${color}`}>
+                <Icon className="size-5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-foreground">{t.exploreCategories[id]}</span>
+                <span className="block text-[11px] text-muted">{t.explore.categoryCount(count.toLocaleString('en-IN'))}</span>
+              </span>
+            </Link>
+          ))}
+        </nav>
+
+        <Link
+          to="/carbon-credits"
+          className="group flex items-center gap-4 rounded-[28px] bg-linear-to-r from-cyan-500 to-teal-500 p-5 text-white shadow-lg shadow-cyan-500/20 transition hover:-translate-y-0.5 hover:shadow-xl"
+        >
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/20">
+            <Leaf className="size-6" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-semibold">{t.buyer.home.carbonTitle}</span>
+            <span className="block text-sm text-white/85">{t.buyer.home.carbonText}</span>
+          </span>
+          <ChevronRight className="size-6 transition group-hover:translate-x-1" aria-hidden="true" />
+        </Link>
+
+        <section aria-label={t.landing.sponsored}>
+          <SectionTitle t={t} title={t.landing.sponsored} icon={<Star className="size-5 fill-amber-400 text-amber-400" aria-hidden="true" />} />
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {sponsored.map((listing, i) => (
+              <Reveal key={listing.id} delay={i * 70} className="h-full">
+                <CropCard listing={listing} sponsored />
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
+        <section aria-label={t.buyer.home.recent}>
+          <SectionTitle t={t} title={t.buyer.home.recent} />
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {recent.map((listing, i) => (
+              <Reveal key={listing.id} delay={(i % 4) * 70} className="h-full">
+                <CropCard listing={listing} />
+              </Reveal>
+            ))}
+          </div>
+        </section>
+      </div>
+    </main>
+  )
+}
+
+export default BuyerHomePage
