@@ -44,3 +44,154 @@
   --color-foreground: #442520;
   --color-accent: #9c9630;
 }
+
+/* ---------- Motion ---------- */
+@theme {
+  --animate-fade-up: fade-up 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-float: float 16s ease-in-out infinite;
+  --animate-shimmer: shimmer 6s linear infinite;
+  --animate-pop: pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+  --animate-page: page-in 0.4s ease-out both;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(30px, -24px) scale(1.08); }
+    66% { transform: translate(-24px, 16px) scale(0.95); }
+  }
+  @keyframes shimmer {
+    to { background-position: 200% center; }
+  }
+  @keyframes pop {
+    40% { transform: scale(1.35); }
+  }
+  @keyframes page-in {
+    from { opacity: 0; }
+  }
+}
+
+/* Outside @theme so they are always kept: these are used from inline styles. */
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes confetti {
+  from { transform: translate(-50%, -50%); opacity: 1; }
+  to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); opacity: 0; }
+}
+
+html {
+  scroll-padding-top: 5rem; /* keep #anchors clear of the sticky header */
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-primary) 22%, transparent);
+}
+
+/* Scroll reveal: see components/Reveal.jsx */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 0.7s ease-out var(--delay, 0ms),
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms);
+}
+.reveal[data-visible] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Advanced motion ---------- */
+@theme {
+  --animate-shake: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  --animate-breathe: breathe 5s ease-in-out infinite;
+
+  @keyframes shake {
+    20%, 60% { transform: translateX(-6px); }
+    40%, 80% { transform: translateX(6px); }
+  }
+  @keyframes breathe {
+    50% { transform: scale(1.05); }
+  }
+}
+
+@keyframes grow-bar {
+  from { transform: scaleX(0); }
+}
+
+/* 3D tilt that follows the pointer: see lib/motion.js */
+.tilt {
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.3s, border-color 0.3s;
+}
+.tilt[data-tilting] {
+  transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-4px);
+  transition: transform 0.1s linear, box-shadow 0.3s, border-color 0.3s;
+}
+.tilt-glare {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgb(255 255 255 / 0.3), transparent 45%);
+}
+.tilt[data-tilting] .tilt-glare {
+  opacity: 1;
+}
+
+/* A light sweep across a button on hover. */
+.shine {
+  position: relative;
+  overflow: hidden;
+}
+.shine::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.shine:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+
+/* Children fade up one after another. */
+.stagger > * {
+  animation: var(--animate-fade-up) both;
+}
+.stagger > :nth-child(2) { animation-delay: 60ms; }
+.stagger > :nth-child(3) { animation-delay: 120ms; }
+.stagger > :nth-child(4) { animation-delay: 180ms; }
+.stagger > :nth-child(5) { animation-delay: 240ms; }
+.stagger > :nth-child(6) { animation-delay: 300ms; }
+.stagger > :nth-child(7) { animation-delay: 360ms; }
+.stagger > :nth-child(8) { animation-delay: 420ms; }
+.stagger > :nth-child(9) { animation-delay: 480ms; }
+.stagger > :nth-child(n + 10) { animation-delay: 540ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tilt,
+  .tilt[data-tilting] {
+    transform: none;
+  }
+}

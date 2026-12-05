@@ -3,7 +3,7 @@ import { Smartphone, Sparkles } from 'lucide-react'
 import { Link, Navigate } from 'react-router'
 import Logo from '../../components/Logo.jsx'
 import { useAccount } from '../../lib/account.js'
-import AuthShell, { primaryButton } from './AuthShell.jsx'
+import AuthShell, { glassCard, primaryButton } from './AuthShell.jsx'
 
 function GoogleIcon() {
   return (
@@ -21,13 +21,13 @@ function LoginPage() {
     <AuthShell centered>
       <div className="text-center">
         <Link to="/" aria-label="Krushisetu home" className="inline-block">
-          <Logo className="mx-auto h-20 w-[77px]" />
+          <Logo className="mx-auto h-20 w-[77px] animate-breathe" />
         </Link>
         <h1 className="mt-5 text-3xl font-bold tracking-tight text-foreground">KrushiSetu</h1>
         <p className="mt-1 text-muted">India's Trusted Agri Bridge</p>
       </div>
 
-      <section className="mt-8 rounded-[32px] border border-card-line bg-white p-8 text-center shadow-lg shadow-black/5">
+      <section className={`mt-8 p-8 text-center ${glassCard}`}>
         <h2 className="text-lg font-bold text-foreground">Welcome!</h2>
         <p className="mt-2 text-muted">Are you a new user?</p>
 

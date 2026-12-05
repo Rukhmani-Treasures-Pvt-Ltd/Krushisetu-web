@@ -5,7 +5,7 @@ import PhoneOtpField from '../../components/PhoneOtpField.jsx'
 import { findAccount, saveAccount } from '../../lib/account.js'
 import { indianStates } from '../../lib/indianStates.js'
 import { toE164 } from '../../lib/phone.js'
-import AuthShell, { primaryButton } from './AuthShell.jsx'
+import AuthShell, { glassCard, primaryButton } from './AuthShell.jsx'
 import { roles } from './roles.js'
 import { languages, signupText } from './signupText.js'
 
@@ -41,7 +41,9 @@ function SignupFormPage() {
 
   const t = signupText[language]
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
-  const canSubmit = form.name.trim() && phoneVerified && form.state && form.district.trim()
+  const required = [form.name.trim(), phoneVerified, form.state, form.district.trim()]
+  const doneCount = required.filter(Boolean).length
+  const canSubmit = doneCount === required.length
 
   // Fill the state from the location text, e.g. "Nashik, Maharashtra".
   function guessState() {
@@ -76,8 +78,22 @@ function SignupFormPage() {
         lang={language}
         noValidate
         onSubmit={handleSubmit}
-        className="mt-8 space-y-6 rounded-[32px] border border-card-line bg-white p-6 shadow-lg shadow-black/5 sm:p-8"
+        className={`stagger mt-8 space-y-6 p-6 sm:p-8 ${glassCard}`}
       >
+        <div aria-live="polite">
+          <div className="flex items-center justify-between text-xs">
+            <span className={canSubmit ? 'font-semibold text-primary' : 'text-muted'}>
+              {canSubmit ? t.allSet : t.progress(doneCount, required.length)}
+            </span>
+            <span className="font-semibold text-primary tabular-nums">{Math.round((doneCount / required.length) * 100)}%</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card-line">
+            <div
+              className="h-full rounded-full bg-linear-to-r from-primary to-accent transition-[width] duration-700 ease-out"
+              style={{ width: `${(doneCount / required.length) * 100}%` }}
+            />
+          </div>
+        </div>
         <Field label={t.name} htmlFor="name">
           <input id="name" required autoComplete="name" value={form.name} onChange={set('name')} placeholder={t.namePlaceholder} className={field} />
         </Field>

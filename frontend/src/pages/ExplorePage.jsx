@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUpDown, ChevronDown, Grid3x3, IndianRupee, List, MapPin, Search, SlidersHorizontal, Star } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import CropCard from '../components/CropCard.jsx'
+import Reveal from '../components/Reveal.jsx'
 import { categories } from '../data/categories.js'
 import { listings } from '../data/listings.js'
 
@@ -161,7 +162,7 @@ function ExplorePage() {
       <div className="mx-auto max-w-screen-2xl px-4 pt-6 pb-16">
         <h2 className="text-lg font-semibold tracking-tight text-foreground">Categories</h2>
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {categories.map(({ id, label, count, icon: Icon, color }) => {
+          {categories.map(({ id, label, count, icon: Icon, color }, i) => {
             const selected = category?.id === id
             return (
               <button
@@ -169,9 +170,10 @@ function ExplorePage() {
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setParam('category', !selected && id)}
-                className={`flex flex-col items-center rounded-[32px] border p-4 transition ${selected ? 'border-primary bg-primary-soft' : 'border-transparent bg-white hover:border-card-line'}`}
+                style={{ animationDelay: `${i * 40}ms` }}
+                className={`group flex animate-fade-up flex-col items-center rounded-[32px] border p-4 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-black/5 active:scale-95 ${selected ? 'border-primary bg-primary-soft' : 'border-transparent bg-white hover:border-card-line'}`}
               >
-                <span className={`mb-3 grid size-12 place-items-center rounded-full ${color}`}>
+                <span className={`mb-3 grid size-12 place-items-center rounded-full transition duration-300 group-hover:scale-110 group-hover:rotate-6 ${color}`}>
                   <Icon className="size-6" aria-hidden="true" />
                 </span>
                 <span className="text-sm font-medium text-foreground">{label}</span>
@@ -188,8 +190,10 @@ function ExplorePage() {
 
         {results.length > 0 ? (
           <div className={`mt-6 grid gap-6 ${view === 'grid' ? 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
-            {results.map((listing) => (
-              <CropCard key={listing.id} listing={listing} row={view === 'list'} />
+            {results.map((listing, i) => (
+              <Reveal key={listing.id} delay={(i % 4) * 80} className="h-full">
+                <CropCard listing={listing} row={view === 'list'} />
+              </Reveal>
             ))}
           </div>
         ) : (

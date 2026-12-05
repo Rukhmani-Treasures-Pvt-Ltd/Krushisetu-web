@@ -20,11 +20,11 @@ function RolePage() {
           return (
             <label
               key={id}
-              className={`relative flex cursor-pointer gap-5 rounded-[40px] border-2 p-6 transition has-focus-visible:ring-2 has-focus-visible:ring-primary ${selected ? 'border-primary bg-primary-soft' : 'border-card-line bg-white hover:border-primary/40'}`}
+              className={`relative flex cursor-pointer gap-5 rounded-[40px] border-2 p-6 transition duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/5 has-focus-visible:ring-2 has-focus-visible:ring-primary ${selected ? 'border-primary bg-primary-soft' : 'border-card-line bg-white/80 backdrop-blur hover:border-primary/40'}`}
             >
               <input type="radio" name="role" value={id} checked={selected} onChange={() => setRole(id)} className="sr-only" />
               <span
-                className={`grid size-14 shrink-0 place-items-center rounded-full transition ${selected ? 'bg-primary text-white' : 'bg-[#f3f5f3] text-muted'}`}
+                className={`grid size-14 shrink-0 place-items-center rounded-full transition ${selected ? 'animate-pop bg-primary text-white shadow-lg shadow-primary/30' : 'bg-[#f3f5f3] text-muted'}`}
               >
                 <Icon className="size-7" aria-hidden="true" />
               </span>
@@ -40,7 +40,7 @@ function RolePage() {
                 </span>
               </span>
               {selected && (
-                <span className="absolute top-6 right-6 grid size-6 place-items-center rounded-full bg-primary text-white">
+                <span className="absolute top-6 right-6 grid size-6 animate-pop place-items-center rounded-full bg-primary text-white">
                   <Check className="size-4" aria-hidden="true" />
                 </span>
               )}

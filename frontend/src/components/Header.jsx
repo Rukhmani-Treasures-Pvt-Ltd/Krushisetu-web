@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import logo from '../assets/logo.svg'
 import { signOut, useAccount } from '../lib/account.js'
 
 const navLinks = [
-  { label: 'Home', href: '/', className: 'px-4 text-muted hover:text-primary' },
-  { label: 'Explore', href: '/explore', className: 'px-4 text-muted hover:text-primary' },
+  { label: 'Home', href: '/', className: 'px-4 text-muted hover:bg-primary-soft/50 hover:text-primary' },
+  { label: 'Explore', href: '/explore', className: 'px-4 text-muted hover:bg-primary-soft/50 hover:text-primary' },
   { label: 'Carbon Credits', href: '/carbon-credits', className: 'px-4 text-carbon hover:opacity-80 md:px-1' },
 ]
 
@@ -16,7 +16,7 @@ function NavLinks({ onNavigate }) {
       to={href}
       onClick={onNavigate}
       className={({ isActive }) =>
-        `flex h-9 items-center rounded-2xl text-sm font-medium whitespace-nowrap transition ${isActive ? 'bg-primary-soft px-4 text-primary' : className}`
+        `flex h-9 items-center rounded-2xl text-sm font-medium whitespace-nowrap transition duration-300 ${isActive ? 'bg-primary-soft px-4 text-primary' : className}`
       }
     >
       {label}
@@ -49,7 +49,7 @@ function AuthButtons() {
       <Link to="/signup" className={`${base} border border-primary text-primary hover:bg-primary-soft`}>
         Sign up
       </Link>
-      <Link to="/login" className={`${base} bg-primary text-white shadow-md shadow-primary/10 hover:bg-primary/90`}>
+      <Link to="/login" className={`${base} shine bg-primary text-white shadow-md shadow-primary/10 hover:bg-primary/90`}>
         Login
       </Link>
     </>
@@ -58,13 +58,33 @@ function AuthButtons() {
 
 function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const progress = useRef(null)
   const closeMenu = () => setMenuOpen(false)
 
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 8)
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      if (progress.current) progress.current.style.transform = `scaleX(${max > 0 ? window.scrollY / max : 0})`
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   return (
-    <header className="border-b border-line bg-background">
+    <header
+      className={`sticky top-0 z-40 border-b transition-[background-color,box-shadow,border-color] duration-300 ${scrolled ? 'border-transparent bg-background/80 shadow-lg shadow-black/5 backdrop-blur-lg' : 'border-line bg-background'}`}
+    >
+      <div
+        ref={progress}
+        className="absolute inset-x-0 -bottom-px h-0.5 origin-left scale-x-0 bg-linear-to-r from-primary via-lang to-carbon"
+        aria-hidden="true"
+      />
       <div className="mx-auto flex h-16 max-w-screen-2xl items-center px-4">
-        <Link to="/" onClick={closeMenu} className="flex items-center gap-2.5">
-          <img src={logo} alt="" className="h-[29px] w-7" />
+        <Link to="/" onClick={closeMenu} className="group flex items-center gap-2.5">
+          <img src={logo} alt="" className="h-[29px] w-7 transition duration-700 group-hover:rotate-[360deg]" />
           <span className="text-lg font-bold">Krushisetu</span>
         </Link>
 
@@ -101,7 +121,7 @@ function Header() {
       </div>
 
       {menuOpen && (
-        <div id="mobile-menu" className="border-t border-line px-4 py-4 md:hidden">
+        <div id="mobile-menu" className="animate-[fade-up_0.25s_ease-out] border-t border-line px-4 py-4 md:hidden">
           <nav aria-label="Main" className="flex flex-col gap-1">
             <NavLinks onNavigate={closeMenu} />
           </nav>

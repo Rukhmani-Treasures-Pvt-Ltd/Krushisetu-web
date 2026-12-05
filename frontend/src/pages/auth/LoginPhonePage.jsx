@@ -4,7 +4,7 @@ import Logo from '../../components/Logo.jsx'
 import PhoneOtpField from '../../components/PhoneOtpField.jsx'
 import { findAccount, logIn, useAccount } from '../../lib/account.js'
 import { toE164 } from '../../lib/phone.js'
-import AuthShell from './AuthShell.jsx'
+import AuthShell, { glassCard } from './AuthShell.jsx'
 import { signupText } from './signupText.js'
 
 const t = signupText.en
@@ -28,7 +28,7 @@ function LoginPhonePage() {
         <p className="mt-2 text-muted">We'll send a one-time code to your mobile number.</p>
       </div>
 
-      <section className="mt-8 rounded-[32px] border border-card-line bg-white p-6 shadow-lg shadow-black/5 sm:p-8">
+      <section className={`mt-8 p-6 sm:p-8 ${glassCard}`}>
         <PhoneOtpField
           id="login-phone"
           label={t.phone}

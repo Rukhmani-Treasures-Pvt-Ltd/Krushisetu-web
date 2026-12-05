@@ -43,6 +43,8 @@ export const signupText = {
     villagePlaceholder: 'Enter Village',
     language: 'Preferred Language',
     submit: 'Create Account',
+    progress: (done, total) => `${done} of ${total} required fields done`,
+    allSet: 'All set! You can create your account.',
   },
   hi: {
     back: 'वापस',
@@ -81,6 +83,8 @@ export const signupText = {
     villagePlaceholder: 'गाँव लिखें',
     language: 'पसंदीदा भाषा',
     submit: 'खाता बनाएं',
+    progress: (done, total) => `${total} में से ${done} ज़रूरी जानकारी पूरी`,
+    allSet: 'सब तैयार! अब खाता बनाएं।',
   },
   mr: {
     back: 'मागे',
@@ -119,5 +123,7 @@ export const signupText = {
     villagePlaceholder: 'गाव लिहा',
     language: 'पसंतीची भाषा',
     submit: 'खाते तयार करा',
+    progress: (done, total) => `${total} पैकी ${done} आवश्यक माहिती पूर्ण`,
+    allSet: 'सर्व तयार! आता खाते तयार करा.',
   },
 }

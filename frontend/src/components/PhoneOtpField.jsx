@@ -17,6 +17,7 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
   const [error, setError] = useState(null)
   const [demoCode, setDemoCode] = useState(null)
   const [cooldown, setCooldown] = useState(0)
+  const [shakes, setShakes] = useState(0)
   const request = useRef(0)
 
   useEffect(() => {
@@ -72,6 +73,7 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
     setStatus('sent')
     setCode('')
     setError(t[result.error])
+    setShakes((count) => count + 1)
     if (result.error !== 'wrongCode') {
       setDemoCode(null)
       setCooldown(0)
@@ -109,11 +111,11 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
             }
           }}
           placeholder={t.phonePlaceholder}
-          className={`${field} ${verified ? 'border-primary/60 bg-white' : ''}`}
+          className={`${field} ${verified ? 'border-primary/60 bg-white shadow-md shadow-primary/10' : ''}`}
         />
         <div className="absolute inset-y-0 right-1.5 flex items-center">
           {verified ? (
-            <span className="flex items-center gap-1 pr-3 text-sm font-semibold text-primary">
+            <span className="flex animate-pop items-center gap-1 pr-3 text-sm font-semibold text-primary">
               <BadgeCheck className="size-4" aria-hidden="true" />
               {t.verified}
             </span>
@@ -122,7 +124,7 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
               type="button"
               onClick={send}
               disabled={status === 'sending' || codePanelOpen}
-              className="flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-white transition hover:bg-primary/90 disabled:bg-primary/40"
+              className="shine flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-semibold text-white transition hover:bg-primary/90 disabled:bg-primary/40"
             >
               {status === 'sending' && <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />}
               {t.sendOtp}
@@ -135,7 +137,7 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
         {error && !codePanelOpen && <p className="mt-1.5 pl-5 text-xs text-red-600">{error}</p>}
 
         {codePanelOpen && (
-          <div className="mt-3 rounded-3xl bg-primary-soft/60 p-4">
+          <div className="mt-3 animate-fade-up rounded-3xl bg-primary-soft/60 p-4">
             <p className="text-sm text-foreground">
               {t.otpSent(phone)}{' '}
               <button type="button" onClick={reset} className="font-semibold text-primary hover:underline">
@@ -149,7 +151,7 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
               </p>
             )}
 
-            <div className="mt-3">
+            <div key={shakes} className={`mt-3 ${shakes ? 'animate-shake' : ''}`}>
               <OtpInput label={t.otpLabel} value={code} onChange={handleCodeChange} disabled={status === 'verifying'} />
             </div>
 
@@ -157,7 +159,24 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
 
             <div className="mt-3 flex items-center justify-between gap-3 text-sm">
               {cooldown > 0 ? (
-                <span className="text-muted">{t.resendIn(cooldown)}</span>
+                <span className="flex items-center gap-2 text-muted">
+                  <svg viewBox="0 0 20 20" className="size-5 -rotate-90" aria-hidden="true">
+                    <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2" className="stroke-card-line" />
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="8"
+                      fill="none"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      pathLength="1"
+                      strokeDasharray="1"
+                      strokeDashoffset={1 - cooldown / RESEND_SECONDS}
+                      className="stroke-primary transition-[stroke-dashoffset] duration-1000 ease-linear"
+                    />
+                  </svg>
+                  {t.resendIn(cooldown)}
+                </span>
               ) : (
                 <button type="button" onClick={send} className="font-semibold text-primary hover:underline">
                   {t.resend}

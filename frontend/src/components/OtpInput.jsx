@@ -46,7 +46,7 @@ function OtpInput({ value, onChange, disabled, label }) {
             } else if (event.key === 'ArrowLeft') boxes.current[i - 1]?.focus()
             else if (event.key === 'ArrowRight') boxes.current[i + 1]?.focus()
           }}
-          className="size-11 min-w-0 rounded-xl border-2 border-[#e5e7e5] bg-white text-center text-lg font-semibold text-foreground outline-none transition focus:border-primary disabled:opacity-50 sm:size-12"
+          className={`size-11 min-w-0 rounded-xl border-2 text-center text-lg font-semibold text-foreground outline-none transition duration-200 focus:border-primary focus:shadow-lg focus:shadow-primary/15 disabled:opacity-50 sm:size-12 ${value[i] ? 'animate-pop border-primary/60 bg-primary-soft/50' : 'border-[#e5e7e5] bg-white'}`}
         />
       ))}
     </div>
