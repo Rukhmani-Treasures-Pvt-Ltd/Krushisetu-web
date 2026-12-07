@@ -1,0 +1,12 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Secrets and local settings (copy .env.example to .env)
+.env
+
+# Generated files
+staticfiles/
+media/
+*.log
