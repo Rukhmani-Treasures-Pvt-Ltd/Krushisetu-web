@@ -84,7 +84,6 @@ export const paymentMethods = ['UPI', 'Card', 'Net Banking', 'Wallet', 'Bank Tra
 export const failureReasons = ['Payment declined', 'Insufficient balance', 'Bank timeout', 'UPI failed', 'User cancelled']
 export const refundReasons = ['Plan not required', 'Duplicate payment', 'Wrong plan selected', 'Service not used', 'Other']
 
-
 export const documentTypes = {
   farmer: ['Aadhaar Card', 'PAN Card', '7/12 Utara (Land Record)', 'Bank Passbook', 'Profile Photo'],
   buyer: ['Aadhaar Card', 'PAN Card', 'GST Certificate', 'Shop Act Licence', 'Cancelled Cheque'],
