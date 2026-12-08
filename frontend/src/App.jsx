@@ -93,6 +93,8 @@ function BareLayout() {
 }
 
 const router = createBrowserRouter([
+  // The admin panel is loaded only when someone opens /admin.
+  { path: '/admin/*', lazy: async () => ({ Component: (await import('./admin/AdminApp.jsx')).default }) },
   {
     element: <BareLayout />,
     children: [
