@@ -8,6 +8,10 @@ from .managers import UserManager
 from .validators import STATE_CHOICES, validate_phone
 
 
+def profile_photo_path(user, filename):
+    return f'profiles/{user.pk}/{filename}'
+
+
 class User(AbstractBaseUser, PermissionsMixin):
     """Everyone who signs in: farmers and buyers (mobile number + OTP) and staff
     (email + password for the admin panel). The mobile number is the login id."""
@@ -35,6 +39,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     village = models.CharField(max_length=60, blank=True)
 
     language = models.CharField(max_length=2, choices=Language.choices, default=Language.ENGLISH)
+    photo = models.ImageField(upload_to=profile_photo_path, blank=True)
+    # Buyers: how many more farmer numbers they can unlock. Changed only with a CreditEntry (buyers app).
+    contact_credits = models.PositiveIntegerField(default=0, editable=False)
 
     is_active = models.BooleanField(default=True, help_text='Inactive users cannot sign in.')
     is_staff = models.BooleanField('Django admin access', default=False)

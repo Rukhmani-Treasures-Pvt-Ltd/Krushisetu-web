@@ -40,6 +40,7 @@ FIELDS = {
 
 @override_settings(
     MEDIA_ROOT=MEDIA,
+    PAYMENTS_TEST_MODE=True,
     CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}},
 )
 class ListingApiTests(TestCase):

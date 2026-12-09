@@ -3,13 +3,16 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from buyers.views import UnlockView
 from core.views import health
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/health/', health, name='health'),
     path('api/auth/', include('accounts.urls')),
+    path('api/listings/<int:pk>/unlock/', UnlockView.as_view(), name='listing-unlock'),
     path('api/listings/', include('listings.urls')),
+    path('api/buyer/', include('buyers.urls')),
 ]
 
 if settings.DEBUG:

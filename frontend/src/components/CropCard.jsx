@@ -2,7 +2,7 @@ import { BadgeCheck, Heart, MapPin, MessageCircle, Phone, Sprout, Star, Truck } 
 import { Link, useNavigate } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { useAccount } from '../lib/account.js'
-import { findContact, isSaved, toggleSaved } from '../lib/buyer.js'
+import { findContact, toggleSaved, useContacts, useSaved } from '../lib/buyer.js'
 import { useT } from '../lib/i18n.js'
 import { useTilt } from '../lib/motion.js'
 import { useListingLink } from '../lib/listingLink.js'
@@ -16,8 +16,8 @@ function CropCard({ listing, sponsored = false, row = false }) {
   const account = useAccount()
   const navigate = useNavigate()
   const open = useListingLink()
-  const saved = isSaved(account, listing.id)
-  const contact = findContact(account, listing.id)
+  const saved = useSaved(account).ids.has(listing.id)
+  const contact = findContact(useContacts(account).contacts, listing)
   const tilt = useTilt(5)
   const { image, grade, price, quantity, location, distance, delivery, seller, source } = listing
   // Farmers' own listings carry their source, so the crop name and group can be translated.
@@ -71,7 +71,7 @@ function CropCard({ listing, sponsored = false, row = false }) {
           type="button"
           aria-label={t.card.save(name)}
           aria-pressed={saved}
-          onClick={() => (account ? toggleSaved(account, listing.id) : navigate('/login'))}
+          onClick={() => (account ? toggleSaved(listing) : navigate('/login'))}
           className="absolute top-3 right-3 z-[2] grid size-8 place-items-center rounded-full bg-white/90 text-muted shadow-sm transition hover:scale-110 hover:bg-white active:scale-90"
         >
           <Heart key={saved} className={`size-4 ${saved ? 'animate-pop fill-red-500 text-red-500' : ''}`} aria-hidden="true" />

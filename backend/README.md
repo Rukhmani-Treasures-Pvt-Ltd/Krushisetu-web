@@ -63,7 +63,8 @@ Farmers and buyers have no password: they sign up and log in with their mobile n
 | `POST /api/auth/otp/send/` | `phone`, `purpose` (`signup` or `login`) | `expiresIn`, `resendIn` (and `demoCode` in debug mode) |
 | `POST /api/auth/otp/verify/` | `phone`, `purpose`, `code` | sign-up: `verificationToken`; login: `access`, `refresh`, `user` |
 | `POST /api/auth/signup/` | `verificationToken`, `role` (`farmer`/`buyer`), `name`, `state`, `district`, optional `location`, `taluka`, `village`, `language` | `access`, `refresh`, `user` |
-| `GET` / `PATCH /api/auth/me/` | `name`, `location`, `state`, `district`, `taluka`, `village`, `language` | the user |
+| `GET` / `PATCH /api/auth/me/` | `name`, `location`, `state`, `district`, `taluka`, `village`, `language` | the user (also `photo` and, for buyers, `contactCredits`) |
+| `PUT` / `DELETE /api/auth/me/photo/` | multipart `photo` | sets or removes the profile photo (resized to 400 px) |
 | `POST /api/auth/token/refresh/` | `refresh` | new `access` and `refresh` (the old refresh token stops working) |
 | `POST /api/auth/logout/` | `refresh` | logs out (the refresh token is blacklisted) |
 | `POST /api/auth/admin/login/` | `email`, `password` | tokens + staff member (`name`, `email`, `isSuperuser`) |
@@ -108,14 +109,33 @@ Run the tests with `python manage.py test accounts`.
 
 Run the tests with `python manage.py test listings`.
 
+## Buyer API (`buyers` app)
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/buyer/packs/` | anyone | contact packs and prices (`CONTACT_PACKS` in settings), plus `testMode` |
+| `POST /api/buyer/packs/<id>/buy/` | buyer | adds the pack's credits. Only while `PAYMENTS_TEST_MODE` is on |
+| `POST /api/listings/<id>/unlock/` | buyer | the farmer's number. Costs 1 credit the first time; after that, all that farmer's listings are free. `402 no_credits` when the balance is 0 |
+| `GET /api/buyer/contacts/` | buyer | unlocked numbers, kept even if the listing or farmer is removed |
+| `GET /api/buyer/saved/` | signed in | `{ids, listings}`: saved ids, newest first, and the saved listings that are still active |
+| `PUT` / `DELETE /api/buyer/saved/<listingId>/` | signed in | save / unsave |
+
+- **Credit balance:** stored as `User.contact_credits` and changed only through `buyers/credits.py`. Each change locks the buyer's row and writes a **Credit history** entry.
+- **Admin:** staff give or take credits in Django admin under **Buyers → Credit history → Add**, with a reason.
+- **Phone numbers:** a farmer's number is only ever sent to a buyer who unlocked it. The farmer's own listings include `contacts`, the number of buyers who got the number from that listing.
+- **Production:** set `PAYMENTS_TEST_MODE=False`. Pack purchases and boosts are then refused until module 4 (payments) is connected.
+
+Run the tests with `python manage.py test buyers`.
+
 ## Layout
 
 ```
 backend/
   config/      project settings, root URLs
-  core/        health check
+  core/        health check, photo checking/resizing (core/photos.py)
   accounts/    users, OTP sign-up / login, tokens (see above)
   listings/    crop listings and their photos (see above)
+  buyers/      contact credits, unlocked numbers, saved listings (see above)
   media/       uploaded photos (development only, not committed)
   scripts/     setup-wsl-services.sh
   .env         local secrets (not committed)

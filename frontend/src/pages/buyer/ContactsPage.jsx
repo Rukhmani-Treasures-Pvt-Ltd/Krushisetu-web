@@ -2,7 +2,7 @@ import { ArrowLeft, MessageCircle, Phone, PhoneOff, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { useListingLink } from '../../lib/listingLink.js'
 import { listingTitle } from '../../data/sellOptions.js'
-import { contactCredits } from '../../lib/buyer.js'
+import { contactCredits, useContacts } from '../../lib/buyer.js'
 import { useListingsById } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 import { formatPhone } from '../../lib/phone.js'
@@ -12,8 +12,8 @@ function ContactsPage({ account }) {
   const t = useT()
   const text = t.buyer.contactsPage
   const open = useListingLink()
-  const contacts = account.contacts ?? []
-  const find = useListingsById(contacts.map(({ listingId }) => listingId))
+  const { contacts, status, reload } = useContacts(account)
+  const find = useListingsById(contacts.filter(({ listingId }) => listingId).map(({ listingId }) => String(listingId)))
   const credits = contactCredits(account)
 
   return (
@@ -40,7 +40,16 @@ function ContactsPage({ account }) {
           </Link>
         </div>
 
-        {contacts.length === 0 ? (
+        {contacts.length === 0 && status !== 'ready' ? (
+          <div role="status" className="rounded-[32px] bg-white px-6 py-14 text-center text-muted shadow-sm ring-1 ring-card-line">
+            <p>{status === 'error' ? text.loadError : text.loading}</p>
+            {status === 'error' && (
+              <button type="button" onClick={reload} className="mt-4 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white">
+                {t.listing.retry}
+              </button>
+            )}
+          </div>
+        ) : contacts.length === 0 ? (
           <div className="animate-fade-up rounded-[32px] bg-white px-6 py-14 text-center shadow-sm ring-1 ring-card-line">
             <PhoneOff className="mx-auto size-12 text-muted" strokeWidth={1.5} aria-hidden="true" />
             <p className="mt-4 text-xl font-medium text-foreground">{text.empty}</p>
@@ -55,11 +64,11 @@ function ContactsPage({ account }) {
         ) : (
           <ul className="stagger space-y-4">
             {contacts.map((contact) => {
-              const listing = find(contact.listingId)
+              const listing = contact.listingId ? find(contact.listingId) : null
               const title = listingTitle(contact.crop, t.categories[contact.crop.category])
               const digits = contact.phone.replace(/\D/g, '')
               return (
-                <li key={contact.listingId} className="flex flex-wrap items-center gap-4 rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-card-line sm:p-5">
+                <li key={contact.id} className="flex flex-wrap items-center gap-4 rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-card-line sm:p-5">
                   {listing?.image ? (
                     <img src={listing.image} alt="" className="size-16 shrink-0 rounded-2xl object-cover" />
                   ) : (

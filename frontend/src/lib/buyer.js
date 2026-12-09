@@ -1,29 +1,149 @@
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { updateAccount } from './account.js'
+import { api } from './api.js'
+import { fromApi, toCardListing } from './cropListings.js'
 
-// Contact packs from the design. Names are in t.buyer.plansPage.packs.
-export const contactPacks = [
-  { id: 'starter', contacts: 1, price: 100 },
-  { id: 'standard', contacts: 20, price: 1599, popular: true },
-  { id: 'premium', contacts: 30, price: 1999 },
-]
+// Buyer data from the Django API (/api/buyer/): contact packs, unlocked farmer numbers and
+// saved listings. The credit balance is on the account (account.contactCredits).
+// `owner` is the account the contacts and saved lists belong to; they reset when it changes.
+const idle = {
+  contacts: { status: 'idle', items: [] },
+  saved: { status: 'idle', ids: [], listings: [] },
+}
+let state = { owner: null, ...idle, packs: { status: 'idle', items: [], testMode: false } }
+const listeners = new Set()
+
+function update(next) {
+  state = { ...state, ...next }
+  listeners.forEach((listener) => listener())
+}
+
+function subscribe(listener) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+const getState = () => state
+
+function forOwner(ownerId) {
+  if (state.owner !== ownerId) update({ owner: ownerId, ...idle })
+}
+
+const slice = (name, ownerId) => (ownerId && state.owner === ownerId ? state[name] : idle[name])
+
+// ---------- packs ----------
 
 export const pricePerContact = (pack) => Math.round(pack.price / pack.contacts)
+
+async function loadPacks() {
+  if (state.packs.status === 'loading') return
+  update({ packs: { ...state.packs, status: 'loading' } })
+  try {
+    const { packs, testMode } = await api('/buyer/packs/', { auth: false })
+    update({ packs: { status: 'ready', items: packs, testMode } })
+  } catch {
+    update({ packs: { ...state.packs, status: 'error' } })
+  }
+}
+
+export function usePacks() {
+  const { packs } = useSyncExternalStore(subscribe, getState)
+  useEffect(() => {
+    if (packs.status === 'idle') loadPacks()
+  }, [packs.status])
+  return { ...packs, reload: loadPacks }
+}
+
+// Adds a pack's credits. Test mode: no payment is taken until a payment gateway is connected.
+// Returns { credits, added }; throws ApiError (e.g. 'test_mode_off').
+export async function buyPack(packId) {
+  const result = await api(`/buyer/packs/${packId}/buy/`, { method: 'POST' })
+  updateAccount({ contactCredits: result.credits })
+  return result
+}
+
+// ---------- contacts ----------
 
 // How many more farmer numbers the buyer can unlock.
 export const contactCredits = (account) => account?.contactCredits ?? 0
 
-export const findContact = (account, listingId) => account?.contacts?.find((contact) => contact.listingId === listingId) ?? null
-
-// Adds a pack's contacts to the balance. No payment is taken yet: this is test mode
-// until a payment gateway and backend exist. Returns the new balance, or null if it could not be saved.
-export function buyPack(account, pack) {
-  const total = contactCredits(account) + pack.contacts
-  return updateAccount({ contactCredits: total }) ? total : null
+async function loadContacts(ownerId) {
+  forOwner(ownerId)
+  // Every crop card asks at once; one request is enough.
+  if (state.contacts.status === 'loading') return
+  update({ contacts: { ...state.contacts, status: 'loading' } })
+  try {
+    const items = await api('/buyer/contacts/')
+    if (state.owner === ownerId) update({ contacts: { status: 'ready', items } })
+  } catch {
+    if (state.owner === ownerId) update({ contacts: { ...state.contacts, status: 'error' } })
+  }
 }
 
-export const isSaved = (account, listingId) => Boolean(account?.saved?.includes(listingId))
+// The signed-in buyer's unlocked numbers (empty for everyone else).
+export function useContacts(account) {
+  useSyncExternalStore(subscribe, getState)
+  const ownerId = account?.role === 'buyer' ? account.id : null
+  const contacts = slice('contacts', ownerId)
+  useEffect(() => {
+    if (ownerId && contacts.status === 'idle') loadContacts(ownerId)
+  }, [ownerId, contacts.status])
+  return { contacts: contacts.items, status: contacts.status, reload: () => loadContacts(ownerId) }
+}
 
-export function toggleSaved(account, listingId) {
-  const saved = account.saved ?? []
-  return updateAccount({ saved: isSaved(account, listingId) ? saved.filter((id) => id !== listingId) : [listingId, ...saved] })
+// One unlock covers every listing by the same farmer.
+export const findContact = (contacts, listing) => contacts.find((contact) => contact.farmerId === listing.source.ownerId) ?? null
+
+// Spends 1 credit (the first time for this farmer) and returns the contact. Throws ApiError ('no_credits').
+export async function unlockContact(listing) {
+  const { contact, credits } = await api(`/listings/${listing.id}/unlock/`, { method: 'POST' })
+  updateAccount({ contactCredits: credits })
+  const items = state.contacts.items
+  if (!items.some(({ id }) => id === contact.id)) update({ contacts: { ...state.contacts, items: [contact, ...items] } })
+  return contact
+}
+
+// ---------- saved listings ----------
+
+export async function loadSaved(ownerId) {
+  forOwner(ownerId)
+  if (state.saved.status === 'loading') return
+  update({ saved: { ...state.saved, status: 'loading' } })
+  try {
+    const { ids, listings } = await api('/buyer/saved/')
+    if (state.owner === ownerId) update({ saved: { status: 'ready', ids: ids.map(String), listings: listings.map(fromApi) } })
+  } catch {
+    if (state.owner === ownerId) update({ saved: { ...state.saved, status: 'error' } })
+  }
+}
+
+// Saved listing ids (for the hearts) and the saved listings still available (as cards).
+export function useSaved(account) {
+  useSyncExternalStore(subscribe, getState)
+  const ownerId = account?.id ?? null
+  const saved = slice('saved', ownerId)
+  useEffect(() => {
+    if (ownerId && saved.status === 'idle') loadSaved(ownerId)
+  }, [ownerId, saved.status])
+  const ids = useMemo(() => new Set(saved.ids), [saved.ids])
+  const cards = useMemo(() => saved.listings.map(toCardListing), [saved.listings])
+  return { ids, cards, status: saved.status }
+}
+
+// Saves or unsaves straight away, and undoes it if the server says no.
+export async function toggleSaved(listing) {
+  const before = state.saved
+  const saving = !before.ids.includes(listing.id)
+  update({
+    saved: {
+      ...before,
+      ids: saving ? [listing.id, ...before.ids] : before.ids.filter((id) => id !== listing.id),
+      listings: saving ? [listing.source, ...before.listings] : before.listings.filter(({ id }) => id !== listing.id),
+    },
+  })
+  try {
+    await api(`/buyer/saved/${listing.id}/`, { method: saving ? 'PUT' : 'DELETE' })
+  } catch {
+    update({ saved: before })
+  }
 }

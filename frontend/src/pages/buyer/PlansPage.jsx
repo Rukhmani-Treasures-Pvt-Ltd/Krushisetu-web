@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, Check, CircleCheck, Phone } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { buyPack, contactCredits, contactPacks, pricePerContact } from '../../lib/buyer.js'
+import { buyPack, contactCredits, pricePerContact, usePacks } from '../../lib/buyer.js'
 import { useT } from '../../lib/i18n.js'
 
 const card = 'rounded-2xl border border-card-line bg-white p-5 shadow-sm'
@@ -18,16 +18,24 @@ function PlansPage({ account }) {
   const [packId, setPackId] = useState(null)
   const [done, setDone] = useState(null)
   const [failed, setFailed] = useState(false)
-  const chosen = contactPacks.find(({ id }) => id === packId)
+  const [busy, setBusy] = useState(false)
+  const { items: packs, status, testMode } = usePacks()
+  const chosen = packs.find(({ id }) => id === packId)
   const credits = contactCredits(account)
 
-  function handleBuy() {
-    const total = buyPack(account, chosen)
-    setFailed(total == null)
-    if (total != null) {
-      setDone({ added: chosen.contacts, total })
+  async function handleBuy() {
+    if (busy) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      const { added, credits: total } = await buyPack(chosen.id)
+      setDone({ added, total })
       setPackId(null)
       window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -89,7 +97,8 @@ function PlansPage({ account }) {
           <fieldset>
             <legend className="mb-4 font-semibold text-foreground">{text.choosePack}</legend>
             <div className="space-y-4">
-              {contactPacks.map((pack) => {
+              {status !== 'ready' && <p className="text-sm text-muted">{status === 'error' ? text.loadError : t.explore.loading}</p>}
+              {packs.map((pack) => {
                 const selected = packId === pack.id
                 return (
                   <label
@@ -133,12 +142,13 @@ function PlansPage({ account }) {
               <button
                 type="button"
                 onClick={handleBuy}
-                className="shine flex h-12 shrink-0 items-center gap-2 rounded-full bg-primary px-6 font-semibold text-white shadow-lg shadow-primary/25 transition hover:-translate-y-0.5 hover:bg-primary/90"
+                disabled={busy || !testMode}
+                className="shine flex h-12 disabled:opacity-60 shrink-0 items-center gap-2 rounded-full bg-primary px-6 font-semibold text-white shadow-lg shadow-primary/25 transition hover:-translate-y-0.5 hover:bg-primary/90"
               >
                 {text.buyFor(chosen.price.toLocaleString('en-IN'))}
               </button>
             </div>
-            <p className="mt-2 text-xs text-muted">{text.testMode}</p>
+            <p className="mt-2 text-xs text-muted">{testMode ? text.testMode : text.paymentsSoon}</p>
             {failed && (
               <p role="alert" className="mt-1 text-sm text-red-600">
                 {text.saveError}

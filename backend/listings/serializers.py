@@ -19,6 +19,7 @@ class ListingSerializer(serializers.ModelSerializer):
     boost = serializers.SerializerMethodField()
     photos = serializers.SerializerMethodField()
     seller = serializers.SerializerMethodField()
+    contacts = serializers.SerializerMethodField()
     createdAt = serializers.DateTimeField(source='created_at')
     updatedAt = serializers.DateTimeField(source='updated_at')
 
@@ -27,7 +28,7 @@ class ListingSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'ownerId', 'category', 'group', 'variety', 'grade', 'quantity', 'unit', 'price', 'pricePerQuintal',
             'negotiable', 'location', 'state', 'district', 'delivery', 'description', 'status', 'rejectReason',
-            'views', 'boost', 'photos', 'seller', 'createdAt', 'updatedAt',
+            'views', 'boost', 'photos', 'seller', 'contacts', 'createdAt', 'updatedAt',
         ]
         read_only_fields = fields
 
@@ -43,6 +44,13 @@ class ListingSerializer(serializers.ModelSerializer):
 
     def get_seller(self, listing):
         return {'name': listing.owner.name}
+
+    def get_contacts(self, listing):
+        """How many buyers got the number from this listing. Only for the farmer who owns it."""
+        request = self.context.get('request')
+        if request is None or request.user.id != listing.owner_id:
+            return None
+        return getattr(listing, 'contact_count', None)
 
 
 class ListingWriteSerializer(serializers.ModelSerializer):

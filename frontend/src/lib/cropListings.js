@@ -31,7 +31,7 @@ function subscribe(listener) {
 const getState = () => state
 
 // The API sends numbers as ids and photos as {id, url}; pages use string ids (from URLs) and photo URLs.
-function fromApi(item) {
+export function fromApi(item) {
   return { ...item, id: String(item.id), photos: item.photos.map(({ url }) => url), photoItems: item.photos }
 }
 

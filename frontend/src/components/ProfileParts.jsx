@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Camera, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Link } from 'react-router'
-import { saveProfile, updateAccount } from '../lib/account.js'
-import { compressImage } from '../lib/images.js'
+import { removeProfilePhoto, saveProfile, saveProfilePhoto } from '../lib/account.js'
+import { compressPhoto } from '../lib/images.js'
 import { stateOptions } from '../lib/indianStates.js'
 import { setLanguage, siteLanguages, storedLanguage } from '../lib/language.js'
 import Avatar from './Avatar.jsx'
@@ -58,10 +58,10 @@ export function PhotoPicker({ t, account }) {
     setBusy(true)
     setError(null)
     try {
-      const photo = await compressImage(file, 320, 0.8)
-      if (!updateAccount({ photo })) setError('photoNoSpace')
-    } catch {
-      setError('photoError')
+      const { blob } = await compressPhoto(file, 800)
+      await saveProfilePhoto(blob)
+    } catch (problem) {
+      setError(problem.code === 'photo_invalid' || !problem.code ? 'photoError' : 'photoUpload')
     } finally {
       setBusy(false)
     }
@@ -90,7 +90,7 @@ export function PhotoPicker({ t, account }) {
         </label>
       </div>
       {account.photo && (
-        <button type="button" onClick={() => updateAccount({ photo: null })} className="mt-3 text-xs font-medium text-muted transition hover:text-red-600">
+        <button type="button" onClick={() => removeProfilePhoto().catch(() => setError('photoUpload'))} className="mt-3 text-xs font-medium text-muted transition hover:text-red-600">
           {t.profile.removePhoto}
         </button>
       )}

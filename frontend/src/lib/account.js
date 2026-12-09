@@ -1,10 +1,9 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { api, clearTokens, getTokens, onSessionExpired, setTokens } from './api.js'
 
-// The signed-in farmer or buyer. Sign-up, login and profile details live on the Django API;
-// this file keeps a copy in the browser so pages can read the account instantly.
-// Features that have no API yet (photo, contact credits, unlocked contacts, saved listings)
-// are still stored only in this browser, on the same account object.
+// The signed-in farmer or buyer. Everything lives on the Django API (/api/auth/me/, including the
+// profile photo and contact credits); this file keeps a copy in the browser so pages can read the
+// account instantly.
 // Accounts are keyed by phone number (+91XXXXXXXXXX); the session holds the signed-in number.
 const ACCOUNTS = 'krushisetu.accounts'
 const SESSION = 'krushisetu.session'
@@ -47,10 +46,14 @@ function findAccount(phone) {
   return readAccounts()[phone] ?? null
 }
 
-// Saves the account copy, keeping the browser-only fields the server does not send.
+// Fields that used to be kept only in this browser, before they moved to the server.
+const OLD_FIELDS = ['contacts', 'saved']
+
+// Saves the account copy.
 function storeAccount(user) {
   const accounts = readAccounts()
   const account = { ...accounts[user.phone], ...user }
+  for (const field of OLD_FIELDS) delete account[field]
   localStorage.setItem(ACCOUNTS, JSON.stringify({ ...accounts, [user.phone]: account }))
   return account
 }
@@ -87,8 +90,7 @@ export function signOut() {
   if (refresh) api('/auth/logout/', { method: 'POST', body: { refresh }, auth: false }).catch(() => {})
 }
 
-// Changes browser-only details of the signed-in account (photo, credits, saved listings...).
-// Returns false if it could not be saved (e.g. the browser is out of space for a photo).
+// Updates the copy of the signed-in account (after the server changed it). Returns false if it failed.
 export function updateAccount(patch) {
   const phone = localStorage.getItem(SESSION)
   const account = phone && findAccount(phone)
@@ -107,6 +109,17 @@ export async function saveProfile(details) {
   const user = await api('/auth/me/', { method: 'PATCH', body: details })
   updateAccount(user)
   return user
+}
+
+// Uploads a new profile photo (a JPEG blob). Throws ApiError.
+export async function saveProfilePhoto(blob) {
+  const form = new FormData()
+  form.append('photo', blob, 'photo.jpg')
+  updateAccount(await api('/auth/me/photo/', { method: 'PUT', body: form }))
+}
+
+export async function removeProfilePhoto() {
+  updateAccount(await api('/auth/me/photo/', { method: 'DELETE' }))
 }
 
 // Keeps the signed-in account's language in step with the site language (no-op when signed out).

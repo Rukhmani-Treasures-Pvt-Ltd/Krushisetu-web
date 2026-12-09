@@ -63,10 +63,11 @@ class UserAdmin(BaseUserAdmin):
     list_filter = ('role', 'is_active', 'is_staff', 'language', 'state')
     search_fields = ('phone', 'name', 'email', 'district', 'village')
     ordering = ('-date_joined',)
-    readonly_fields = ('date_joined', 'updated_at', 'last_login')
+    readonly_fields = ('date_joined', 'updated_at', 'last_login', 'contact_credits')
     fieldsets = (
         (None, {'fields': ('phone', 'name', 'role', 'email', 'password')}),
         ('Place', {'fields': ('location', 'state', 'district', 'taluka', 'village', 'language')}),
+        ('Buyer', {'fields': ('photo', 'contact_credits'), 'description': 'Change credits under Buyers → Credit history.'}),
         ('Access', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Dates', {'fields': ('date_joined', 'last_login', 'updated_at')}),
     )

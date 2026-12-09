@@ -1,4 +1,4 @@
-"""Checks and shrinks uploaded listing photos.
+"""Checks and shrinks uploaded photos (listing photos and profile photos).
 
 Every photo is opened with Pillow (so only real images get through), turned the right way up,
 resized to at most LISTING_PHOTO_MAX_SIDE pixels and saved again as JPEG. Saving again also
@@ -22,7 +22,7 @@ class PhotoError(Exception):
         self.message = message
 
 
-def process_photo(upload):
+def process_photo(upload, max_side=None):
     """Returns a ContentFile (JPEG) ready to save, or raises PhotoError."""
     if upload.size > settings.LISTING_PHOTO_MAX_BYTES:
         mb = settings.LISTING_PHOTO_MAX_BYTES // (1024 * 1024)
@@ -40,7 +40,7 @@ def process_photo(upload):
             rgba = image.convert('RGBA')
             background.paste(rgba, mask=rgba.getchannel('A'))
             image = background
-        side = settings.LISTING_PHOTO_MAX_SIDE
+        side = max_side or settings.LISTING_PHOTO_MAX_SIDE
         image.thumbnail((side, side), Image.Resampling.LANCZOS)
         out = BytesIO()
         image.save(out, 'JPEG', quality=82, optimize=True, progressive=True)

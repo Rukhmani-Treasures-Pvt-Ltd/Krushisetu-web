@@ -12,10 +12,13 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
+
+from core.photos import PhotoError, process_photo
 
 from . import otp
 from .models import User
@@ -39,12 +42,12 @@ def error(code, detail, http_status=status.HTTP_400_BAD_REQUEST, **extra):
     return Response({'code': code, 'detail': detail, **extra}, status=http_status)
 
 
-def signed_in(user, serializer=UserSerializer):
+def signed_in(request, user, serializer=UserSerializer):
     """Tokens and the user, returned after every successful sign-in or sign-up."""
     refresh = RefreshToken.for_user(user)
     refresh['role'] = user.role
     update_last_login(None, user)
-    return {'access': str(refresh.access_token), 'refresh': str(refresh), 'user': serializer(user).data}
+    return {'access': str(refresh.access_token), 'refresh': str(refresh), 'user': serializer(user, context={'request': request}).data}
 
 
 class IsStaffMember(IsAuthenticated):
@@ -122,7 +125,7 @@ class OtpVerifyView(APIView):
         if problem := account_problem(phone, purpose):
             return problem
         if purpose == 'login':
-            return Response(signed_in(app_user(phone)))
+            return Response(signed_in(request, app_user(phone)))
         token = signing.dumps({'phone': phone}, salt=SIGNUP_SALT)
         return Response({'verificationToken': token, 'expiresIn': settings.SIGNUP_TOKEN_MAX_AGE})
 
@@ -153,7 +156,7 @@ class SignupView(APIView):
             raise ValidationError(e.message_dict) from None
         except IntegrityError:  # two sign-ups for the same number at the same moment
             return registered
-        return Response(signed_in(user), status=status.HTTP_201_CREATED)
+        return Response(signed_in(request, user), status=status.HTTP_201_CREATED)
 
 
 class MeView(APIView):
@@ -162,13 +165,43 @@ class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response(UserSerializer(request.user).data)
+        return Response(UserSerializer(request.user, context={'request': request}).data)
 
     def patch(self, request):
         data = MeUpdateSerializer(request.user, data=request.data, partial=True)
         data.is_valid(raise_exception=True)
         data.save()
-        return Response(UserSerializer(request.user).data)
+        return Response(UserSerializer(request.user, context={'request': request}).data)
+
+
+class MePhotoView(APIView):
+    """PUT (multipart `photo`): set the profile photo. DELETE: remove it."""
+
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser]
+
+    def put(self, request):
+        upload = request.FILES.get('photo')
+        if not upload:
+            return error('photo_count', 'Choose a photo.')
+        try:
+            photo = process_photo(upload, max_side=settings.PROFILE_PHOTO_MAX_SIDE)
+        except PhotoError as problem:
+            return error(problem.code, problem.message)
+        user = request.user
+        old = user.photo.name if user.photo else ''
+        user.photo.save(photo.name, photo, save=False)
+        user.save(update_fields=['photo', 'updated_at'])
+        if old:
+            user.photo.storage.delete(old)
+        return Response(UserSerializer(user, context={'request': request}).data)
+
+    def delete(self, request):
+        user = request.user
+        if user.photo:
+            user.photo.delete(save=False)
+            user.save(update_fields=['photo', 'updated_at'])
+        return Response(UserSerializer(user, context={'request': request}).data)
 
 
 class AdminLoginView(APIView):
@@ -185,7 +218,7 @@ class AdminLoginView(APIView):
         user = authenticate(request, username=data.validated_data['email'], password=data.validated_data['password'])
         if user is None or user.role != User.Role.STAFF:
             return error('invalid_credentials', 'Incorrect email or password.', status.HTTP_401_UNAUTHORIZED)
-        return Response(signed_in(user, StaffSerializer))
+        return Response(signed_in(request, user, StaffSerializer))
 
 
 class AdminMeView(APIView):

@@ -36,11 +36,22 @@ class UserSerializer(serializers.ModelSerializer):
     """The signed-in user, as the React app's `account` object."""
 
     createdAt = serializers.DateTimeField(source='date_joined', read_only=True)
+    photo = serializers.SerializerMethodField()
+    contactCredits = serializers.IntegerField(source='contact_credits', read_only=True)
 
     class Meta:
         model = User
-        fields = ['id', 'phone', 'role', 'name', 'location', 'state', 'district', 'taluka', 'village', 'language', 'createdAt']
+        fields = [
+            'id', 'phone', 'role', 'name', 'location', 'state', 'district', 'taluka', 'village', 'language',
+            'photo', 'contactCredits', 'createdAt',
+        ]
         read_only_fields = fields
+
+    def get_photo(self, user):
+        if not user.photo:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(user.photo.url) if request else user.photo.url
 
 
 class StaffSerializer(serializers.ModelSerializer):

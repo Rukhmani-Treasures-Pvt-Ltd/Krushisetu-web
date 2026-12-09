@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     'core',
     'accounts',
     'listings',
+    'buyers',
 ]
 
 MIDDLEWARE = [
@@ -161,6 +162,7 @@ REST_FRAMEWORK = {
         'admin_login': '10/minute',
         'listing_create': '30/day',   # per farmer
         'listing_view': '300/hour',   # per IP
+        'contact_unlock': '60/hour',  # per buyer
     },
 }
 
@@ -195,7 +197,21 @@ LISTING_MAX_PHOTOS = 5
 LISTING_PHOTO_MAX_BYTES = 5 * 1024 * 1024
 # Photos are resized so the longer side is at most this many pixels.
 LISTING_PHOTO_MAX_SIDE = 1280
-# Boost plans: hours each plan adds. Test mode: no payment is taken yet.
+# Profile photos are resized to at most this many pixels.
+PROFILE_PHOTO_MAX_SIDE = 400
+
+# Payments. Until a payment gateway is connected, contact packs and boosts are free "test mode"
+# purchases. Keep this off in production so nobody gets credits or boosts without paying.
+PAYMENTS_TEST_MODE = env_bool('PAYMENTS_TEST_MODE', DEBUG)
+
+# Contact packs buyers buy to unlock farmer numbers: credits and price in rupees.
+CONTACT_PACKS = {
+    'starter': {'contacts': 1, 'price': 100},
+    'standard': {'contacts': 20, 'price': 1599, 'popular': True},
+    'premium': {'contacts': 30, 'price': 1999},
+}
+
+# Boost plans: hours each plan adds (free while PAYMENTS_TEST_MODE is on).
 BOOST_PLANS = {'quick': 15, 'day': 30, 'weekend': 72}
 # Room for 5 phone photos in one upload (Django's default limit is 2.5 MB of form fields).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024

@@ -4,8 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 import CropCard from '../../components/CropCard.jsx'
 import { DetailsForm, PhotoPicker } from '../../components/ProfileParts.jsx'
 import { signOut } from '../../lib/account.js'
-import { contactCredits } from '../../lib/buyer.js'
-import { useListingsById } from '../../lib/cropListings.js'
+import { contactCredits, useSaved } from '../../lib/buyer.js'
 import { useT } from '../../lib/i18n.js'
 import { stateLabel } from '../../lib/indianStates.js'
 import { setLanguage, siteLanguages, useLanguage } from '../../lib/language.js'
@@ -113,11 +112,10 @@ function SettingsTab({ t, account }) {
 }
 
 function SavedTab({ t, account }) {
-  const ids = account.saved ?? []
-  const find = useListingsById(ids)
-  const saved = ids.map(find).filter(Boolean)
+  const { cards: saved, status } = useSaved(account)
   const text = t.buyer.profile
 
+  if (saved.length === 0 && status !== 'ready') return <p className="py-14 text-center text-muted">{t.explore.loading}</p>
   if (saved.length === 0)
     return (
       <div className="animate-fade-up rounded-[32px] bg-white px-6 py-14 text-center shadow-sm ring-1 ring-card-line">

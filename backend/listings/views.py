@@ -12,7 +12,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import BooleanField, Case, F, Prefetch, Q, Value, When
+from django.db.models import BooleanField, Case, Count, F, Prefetch, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -28,7 +28,7 @@ from accounts.throttles import IpScopedThrottle
 from accounts.views import error
 
 from .models import Listing, ListingPhoto
-from .photos import PhotoError, process_photo
+from core.photos import PhotoError, process_photo
 from .serializers import BoostSerializer, ListingSerializer, ListingWriteSerializer, PriceHintSerializer
 
 VIEW_REPEAT_SECONDS = 6 * 60 * 60
@@ -50,7 +50,11 @@ class ListingPagination(PageNumberPagination):
 
 
 def with_details(queryset):
-    return queryset.select_related('owner').prefetch_related(Prefetch('photos', queryset=ListingPhoto.objects.order_by('position', 'id')))
+    return (
+        queryset.select_related('owner')
+        .prefetch_related(Prefetch('photos', queryset=ListingPhoto.objects.order_by('position', 'id')))
+        .annotate(contact_count=Count('unlocks', distinct=True))
+    )
 
 
 def boosted_first(queryset):
@@ -303,6 +307,8 @@ class BoostView(APIView):
         listing = owned_listing(request, pk)
         form = BoostSerializer(data=request.data)
         form.is_valid(raise_exception=True)
+        if not settings.PAYMENTS_TEST_MODE:
+            return error('test_mode_off', 'Online payment is not available yet.', status.HTTP_403_FORBIDDEN)
         if listing.status != Listing.Status.ACTIVE:
             return error('listing_not_active', 'Only live listings can be boosted.')
         plan = form.validated_data['plan']

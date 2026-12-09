@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, Clock, Eye, Images, MapPin, Package, Plus, Zap } from 'lucide-react'
+import { CircleAlert, Clock, Eye, Images, MapPin, Package, Phone, Plus, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { hoursLeft, isBoosted } from '../lib/boost.js'
@@ -89,9 +89,17 @@ function MyListingCard({ listing }) {
               {timeAgo(listing.createdAt, t.locale)}
             </span>
           </div>
-          <p className="flex items-center gap-1">
-            <Eye className="size-3.5" aria-hidden="true" />
-            {t.listing.views(listing.views)}
+          <p className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1">
+              <Eye className="size-3.5" aria-hidden="true" />
+              {t.listing.views(listing.views)}
+            </span>
+            {listing.contacts > 0 && (
+              <span className="flex items-center gap-1 font-medium text-primary">
+                <Phone className="size-3.5" aria-hidden="true" />
+                {t.listing.contacts(listing.contacts)}
+              </span>
+            )}
           </p>
         </div>
 

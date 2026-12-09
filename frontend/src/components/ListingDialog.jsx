@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { BadgeCheck, Calendar, Eye, MapPin, MessageCircle, Package, Phone, Sprout, Star, Truck, Wheat, X } from 'lucide-react'
+import { BadgeCheck, Calendar, Eye, LoaderCircle, Lock, MapPin, MessageCircle, Package, Phone, Sprout, Star, Truck, Wheat, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { useAccount } from '../lib/account.js'
-import { findContact } from '../lib/buyer.js'
+import { contactCredits, findContact, unlockContact, useContacts } from '../lib/buyer.js'
 import { countView, useListingsById } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { formatPhone } from '../lib/phone.js'
@@ -38,6 +38,11 @@ const button = 'flex h-12 items-center justify-center gap-2 rounded-full px-5 fo
 
 function ContactBox({ t, listing, title }) {
   const account = useAccount()
+  const { contacts } = useContacts(account)
+  const { pathname, search } = useLocation()
+  const [busy, setBusy] = useState(false)
+  const [askToBuy, setAskToBuy] = useState(false)
+  const [failed, setFailed] = useState(false)
   const source = listing.source
   const text = t.buyer.dialog
   const note = (message, action) => (
@@ -63,7 +68,7 @@ function ContactBox({ t, listing, title }) {
     )
   if (account.role !== 'buyer') return note(text.farmerAccount)
 
-  const contact = findContact(account, source.id)
+  const contact = findContact(contacts, listing)
   if (contact) {
     const digits = contact.phone.replace(/\D/g, '')
     return (
@@ -93,8 +98,51 @@ function ContactBox({ t, listing, title }) {
     )
   }
 
-  // Unlocking numbers moves to the server in the next step (contacts module).
-  return note(text.contactSoon)
+  const credits = contactCredits(account)
+  async function getNumber() {
+    if (credits < 1) return setAskToBuy(true)
+    setBusy(true)
+    setFailed(false)
+    try {
+      await unlockContact(listing)
+    } catch (error) {
+      if (error.code === 'no_credits') setAskToBuy(true)
+      else setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={getNumber}
+        disabled={busy}
+        className={`${button} shine w-full bg-primary text-white shadow-lg shadow-primary/20 disabled:opacity-60`}
+      >
+        {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Lock className="size-4" aria-hidden="true" />}
+        {text.getNumber}
+      </button>
+      {credits > 0 && <p className="mt-2 text-center text-xs text-muted">{text.usesOne(credits)}</p>}
+      {failed && (
+        <p role="alert" className="mt-2 text-center text-sm text-red-600">
+          {text.unlockError}
+        </p>
+      )}
+      {askToBuy && (
+        <div role="status" className="mt-3 animate-fade-up rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p>{text.noCredits}</p>
+          <Link
+            to={`/plans?back=${encodeURIComponent(pathname + search)}`}
+            className={`${button} shine mt-3 w-full bg-amber-500 text-white shadow-md shadow-amber-500/20 hover:bg-amber-600`}
+          >
+            {text.seePlans}
+          </Link>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function Gallery({ t, photos, title }) {

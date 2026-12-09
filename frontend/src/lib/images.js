@@ -8,12 +8,12 @@ function drawScaled(bitmap, maxSide) {
   return canvas
 }
 
-// Shrinks a photo before it is stored in this browser (the profile photo).
+// Shrinks a photo to a data URL (the admin panel's sample data, which is stored in this browser).
 export async function compressImage(file, maxSide = 960, quality = 0.75) {
   return drawScaled(await createImageBitmap(file), maxSide).toDataURL('image/jpeg', quality)
 }
 
-// Shrinks a listing photo before upload, so it uploads fast on a phone connection.
+// Shrinks a photo before upload, so it uploads fast on a phone connection.
 // Returns { blob } to upload and { url } to preview it. The server checks and resizes it again.
 export async function compressPhoto(file, maxSide = 1280, quality = 0.8) {
   const canvas = drawScaled(await createImageBitmap(file), maxSide)

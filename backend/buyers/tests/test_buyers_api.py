@@ -1,0 +1,204 @@
+import shutil
+import tempfile
+from io import BytesIO
+
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from PIL import Image
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from accounts.models import User
+from buyers.credits import change_credits
+from buyers.models import ContactUnlock, CreditEntry, SavedListing
+from listings.models import Listing
+
+MEDIA = tempfile.mkdtemp(prefix='krushisetu-test-media-')
+
+
+def jpeg(size=(1200, 900)):
+    out = BytesIO()
+    Image.new('RGB', size, (200, 120, 40)).save(out, 'JPEG')
+    return SimpleUploadedFile('me.jpg', out.getvalue(), content_type='image/jpeg')
+
+
+@override_settings(
+    MEDIA_ROOT=MEDIA,
+    PAYMENTS_TEST_MODE=True,
+    CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}},
+)
+class BuyerApiTests(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(MEDIA, ignore_errors=True)
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        self.farmer = User.objects.create_user(phone='+919876511111', role='farmer', name='Ramesh Patil')
+        self.farmer2 = User.objects.create_user(phone='+919876522222', role='farmer', name='Sunita Devi')
+        self.buyer = User.objects.create_user(phone='+919876533333', role='buyer', name='Asha Traders')
+        self.onion = self.listing(self.farmer, 'Nashik Red Onion')
+        self.tomato = self.listing(self.farmer, 'Hybrid Tomato')
+        self.rice = self.listing(self.farmer2, 'Basmati 1121', category='rice')
+
+    def listing(self, owner, variety, category='vegetables'):
+        return Listing.objects.create(
+            owner=owner, category=category, variety=variety, grade='A', quantity=10, unit='quintal',
+            price=2000, location='Nashik', delivery='pickup',
+        )
+
+    def login(self, user):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {RefreshToken.for_user(user).access_token}')
+
+    def unlock(self, listing):
+        return self.client.post(reverse('listing-unlock', args=[listing.pk]))
+
+    def buy(self, pack='standard'):
+        return self.client.post(reverse('buyers:buy-pack', args=[pack]))
+
+    # ---------- packs ----------
+
+    def test_packs_and_test_mode_purchase(self):
+        packs = self.client.get(reverse('buyers:packs')).data
+        self.assertTrue(packs['testMode'])
+        self.assertEqual([p['id'] for p in packs['packs']], ['starter', 'standard', 'premium'])
+
+        self.login(self.buyer)
+        self.assertEqual(self.buy().data, {'credits': 20, 'added': 20})
+        self.assertEqual(self.buy('starter').data['credits'], 21)
+        self.assertEqual(self.buy('gold').status_code, 404)
+        entry = CreditEntry.objects.first()
+        self.assertEqual((entry.reason, entry.pack, entry.test_mode, entry.balance_after), ('pack', 'starter', True, 21))
+        self.assertEqual(self.client.get(reverse('accounts:me')).data['contactCredits'], 21)
+
+    @override_settings(PAYMENTS_TEST_MODE=False)
+    def test_no_free_packs_or_boosts_when_test_mode_is_off(self):
+        self.login(self.buyer)
+        response = self.buy()
+        self.assertEqual((response.status_code, response.data['code']), (403, 'test_mode_off'))
+        self.login(self.farmer)
+        response = self.client.post(reverse('listings:boost', args=[self.onion.pk]), {'plan': 'quick'}, format='json')
+        self.assertEqual(response.data['code'], 'test_mode_off')
+
+    def test_only_buyers_buy_and_unlock(self):
+        self.login(self.farmer)
+        self.assertEqual(self.buy().status_code, 403)
+        self.assertEqual(self.unlock(self.rice).status_code, 403)
+        self.client.credentials()
+        self.assertEqual(self.unlock(self.rice).status_code, 401)
+
+    # ---------- unlocking ----------
+
+    def test_unlock_costs_one_credit_once_per_farmer(self):
+        self.login(self.buyer)
+        response = self.unlock(self.onion)
+        self.assertEqual((response.status_code, response.data['code']), (402, 'no_credits'))
+
+        self.buy('starter')
+        response = self.unlock(self.onion)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['contact']['phone'], '+919876511111')
+        self.assertEqual(response.data['contact']['farmerName'], 'Ramesh Patil')
+        self.assertEqual((response.data['credits'], response.data['charged']), (0, True))
+
+        # Same farmer, another listing: free. Same listing again: free.
+        for listing in (self.tomato, self.onion):
+            response = self.unlock(listing)
+            self.assertEqual((response.data['credits'], response.data['charged']), (0, False))
+        # A different farmer needs a credit.
+        self.assertEqual(self.unlock(self.rice).data['code'], 'no_credits')
+
+        self.buyer.refresh_from_db()
+        self.assertEqual(self.buyer.contact_credits, 0)
+        self.assertEqual(ContactUnlock.objects.count(), 1)
+        self.assertEqual(list(CreditEntry.objects.values_list('change', flat=True)), [-1, 1])
+
+    def test_inactive_listing_cannot_be_unlocked(self):
+        self.login(self.buyer)
+        self.buy()
+        Listing.objects.filter(pk=self.onion.pk).update(status='sold')
+        self.assertEqual(self.unlock(self.onion).data['code'], 'listing_not_active')
+
+    def test_contacts_stay_after_listing_is_deleted(self):
+        self.login(self.buyer)
+        self.buy()
+        self.unlock(self.onion)
+        self.unlock(self.rice)
+        self.onion.delete()
+        contacts = self.client.get(reverse('buyers:contacts')).data
+        self.assertEqual([c['farmerName'] for c in contacts], ['Sunita Devi', 'Ramesh Patil'])
+        self.assertIsNone(contacts[1]['listingId'])
+        self.assertEqual(contacts[1]['crop'], {'category': 'vegetables', 'variety': 'Nashik Red Onion'})
+
+    def test_phone_never_reaches_anyone_else(self):
+        self.login(self.buyer)
+        self.buy()
+        self.unlock(self.onion)
+        other = User.objects.create_user(phone='+919876544444', role='buyer', name='Other Buyer')
+        self.login(other)
+        self.assertEqual(self.client.get(reverse('buyers:contacts')).data, [])
+        for url in (reverse('listings:list'), reverse('listings:detail', args=[self.onion.pk])):
+            self.assertNotIn('9876511111', self.client.get(url).content.decode())
+
+    def test_farmer_sees_how_many_buyers_got_the_number(self):
+        self.login(self.buyer)
+        self.buy()
+        self.unlock(self.onion)
+        self.login(self.farmer)
+        mine = {item['variety']: item['contacts'] for item in self.client.get(reverse('listings:mine')).data}
+        self.assertEqual(mine, {'Nashik Red Onion': 1, 'Hybrid Tomato': 0})
+        self.login(self.buyer)
+        self.assertIsNone(self.client.get(reverse('listings:detail', args=[self.onion.pk])).data['contacts'])
+
+    def test_credits_never_go_negative(self):
+        from buyers.credits import NoCredits
+
+        with self.assertRaises(NoCredits):
+            change_credits(self.buyer.pk, -1, 'unlock')
+        self.assertFalse(CreditEntry.objects.exists())
+
+    # ---------- saved ----------
+
+    def test_save_and_unsave(self):
+        self.login(self.buyer)
+        url = lambda listing: reverse('buyers:saved-item', args=[listing.pk])  # noqa: E731
+        self.assertTrue(self.client.put(url(self.onion)).data['saved'])
+        self.client.put(url(self.rice))
+        self.client.put(url(self.rice))  # twice is fine
+        Listing.objects.filter(pk=self.onion.pk).update(status='sold')
+
+        saved = self.client.get(reverse('buyers:saved')).data
+        self.assertEqual(saved['ids'], [self.rice.pk, self.onion.pk])
+        self.assertEqual([item['id'] for item in saved['listings']], [self.rice.pk])  # the sold one is hidden
+
+        self.assertFalse(self.client.delete(url(self.rice)).data['saved'])
+        self.assertEqual(SavedListing.objects.count(), 1)
+        self.assertEqual(self.client.put(url(self.onion)).status_code, 404)  # not active any more
+
+    # ---------- profile photo ----------
+
+    def test_profile_photo(self):
+        self.login(self.farmer)
+        url = reverse('accounts:me-photo')
+        response = self.client.put(url, {'photo': jpeg()}, format='multipart')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['photo'].startswith('http://testserver/media/profiles/'))
+        self.farmer.refresh_from_db()
+        first = self.farmer.photo.path
+        with Image.open(first) as image:
+            self.assertEqual(max(image.size), 400)
+
+        self.client.put(url, {'photo': jpeg()}, format='multipart')
+        self.farmer.refresh_from_db()
+        import os
+
+        self.assertFalse(os.path.exists(first))  # the old file is removed
+
+        response = self.client.delete(url)
+        self.assertIsNone(response.data['photo'])
+        bad = SimpleUploadedFile('x.jpg', b'nope', content_type='image/jpeg')
+        self.assertEqual(self.client.put(url, {'photo': bad}, format='multipart').data['code'], 'photo_invalid')
