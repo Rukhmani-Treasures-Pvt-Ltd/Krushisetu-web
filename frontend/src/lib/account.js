@@ -41,6 +41,11 @@ export function useAccount() {
   }, [current])
 }
 
+// True once anyone has signed in on this device (the account copy stays after logging out).
+export function hasSignedInHere() {
+  return Object.keys(readAccounts()).length > 0
+}
+
 // An account stored in this browser.
 function findAccount(phone) {
   return readAccounts()[phone] ?? null

@@ -3,7 +3,7 @@ import { RouterProvider } from 'react-router/dom'
 import BackToTop from './components/BackToTop.jsx'
 import Header from './components/Header.jsx'
 import { ListingDialogHost } from './components/ListingDialog.jsx'
-import { useAccount } from './lib/account.js'
+import { hasSignedInHere, useAccount } from './lib/account.js'
 import ComingSoonPage from './pages/ComingSoonPage.jsx'
 import ExplorePage from './pages/ExplorePage.jsx'
 import LandingPage from './pages/LandingPage.jsx'
@@ -46,10 +46,13 @@ function Layout() {
 }
 
 // "/" is the farmer's dashboard, the buyer's home, or the landing page for visitors.
+// "/" is the landing page only for new visitors. Signed in: their own home.
+// Signed out, but has signed in on this device before: the login page.
 function HomePage() {
   const account = useAccount()
   if (account?.role === 'farmer') return <DashboardPage account={account} />
   if (account?.role === 'buyer') return <BuyerHomePage account={account} />
+  if (hasSignedInHere()) return <Navigate to="/login" replace />
   return <LandingPage />
 }
 
