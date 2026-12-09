@@ -145,6 +145,17 @@ class ListingApiTests(TestCase):
         self.assertEqual(ids(self.client.get(url, {'sort': 'price-low'})), [new['id'], old['id']])
         self.assertEqual(self.client.get(url, {'pageSize': 1}).data['count'], 2)
 
+    def test_seller_name_only_for_signed_in_users(self):
+        listing = self.create().data
+        detail = reverse('listings:detail', args=[listing['id']])
+        self.logout()
+        self.assertEqual(self.client.get(reverse('listings:list')).data['results'][0]['seller'], {'name': None})
+        self.assertEqual(self.client.get(detail).data['seller'], {'name': None})
+        self.assertNotIn('Kishan', self.client.get(reverse('listings:list')).content.decode())
+        self.login(self.buyer)
+        self.assertEqual(self.client.get(reverse('listings:list')).data['results'][0]['seller'], {'name': 'Kishan Singh'})
+        self.assertEqual(self.client.get(detail).data['seller'], {'name': 'Kishan Singh'})
+
     def test_detail_visibility(self):
         listing = self.create().data
         Listing.objects.filter(pk=listing['id']).update(status='rejected', reject_reason='Photos unclear')

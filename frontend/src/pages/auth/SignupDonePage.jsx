@@ -1,6 +1,7 @@
 import { Sparkles } from 'lucide-react'
 import { Link, Navigate } from 'react-router'
 import { useAccount } from '../../lib/account.js'
+import { forgetReturnTo, peekReturnTo } from '../../lib/returnTo.js'
 import { useT } from '../../lib/i18n.js'
 import AuthShell, { primaryButton } from './AuthShell.jsx'
 import { roles } from './roles.js'
@@ -34,6 +35,7 @@ function SignupDonePage() {
   const t = useT()
   const text = t.signupDone
   const account = useAccount()
+  const returnTo = peekReturnTo()
   if (!account) return <Navigate to="/signup" replace />
 
   const { icon: Icon } = roles[account.role]
@@ -68,9 +70,10 @@ function SignupDonePage() {
         </Link>
       </div>
 
-      <Link to="/" className={`mt-8 ${primaryButton}`}>
+      {/* Signed up from a crop's login pop-up: continue to that crop. */}
+      <Link to={returnTo ?? '/'} onClick={forgetReturnTo} className={`mt-8 ${primaryButton}`}>
         <Sparkles className="size-5" aria-hidden="true" />
-        {text.goHome}
+        {returnTo ? text.backToCrop : text.goHome}
       </Link>
     </AuthShell>
   )

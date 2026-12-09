@@ -33,17 +33,16 @@ function subscribe(listener) {
 // Watches both the session and the stored accounts, so profile edits re-render too.
 const snapshot = () => `${localStorage.getItem(SESSION) ?? ''}\n${localStorage.getItem(ACCOUNTS) ?? ''}`
 
+// Only farmers and buyers use the website; staff accounts sign in to the admin panel.
+const APP_ROLES = ['farmer', 'buyer']
+
 export function useAccount() {
   const current = useSyncExternalStore(subscribe, snapshot)
   return useMemo(() => {
     const phone = current.slice(0, current.indexOf('\n'))
-    return phone ? (readAccounts()[phone] ?? null) : null
+    const account = phone ? readAccounts()[phone] : null
+    return APP_ROLES.includes(account?.role) ? account : null
   }, [current])
-}
-
-// True once anyone has signed in on this device (the account copy stays after logging out).
-export function hasSignedInHere() {
-  return Object.keys(readAccounts()).length > 0
 }
 
 // An account stored in this browser.
@@ -142,7 +141,10 @@ export async function syncAccount() {
   if (!localStorage.getItem(SESSION)) return
   if (!getTokens()) return endSession()
   try {
-    updateAccount(await api('/auth/me/'))
+    const user = await api('/auth/me/')
+    // E.g. the account was made staff in Django admin: it no longer signs in to the website.
+    if (!APP_ROLES.includes(user.role)) return signOut()
+    updateAccount(user)
   } catch {
     // Offline or server down: keep the copy. An expired session was already ended by api().
   }

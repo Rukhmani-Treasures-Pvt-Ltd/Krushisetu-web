@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import Logo from '../../components/Logo.jsx'
 import PhoneOtpField from '../../components/PhoneOtpField.jsx'
 import { completeLogIn, useAccount } from '../../lib/account.js'
+import { takeReturnTo } from '../../lib/returnTo.js'
 import { useT } from '../../lib/i18n.js'
 import { keepLanguageOnLogIn } from '../../lib/language.js'
 import AuthShell, { glassCard } from './AuthShell.jsx'
@@ -12,16 +13,17 @@ function LoginPhonePage() {
   const all = useT()
   const t = all.form
   const text = all.loginPhone
-  const navigate = useNavigate()
   const account = useAccount()
   const [phone, setPhone] = useState('')
-  if (account) return <Navigate to="/" replace />
+  const [next, setNext] = useState('/')
+  // Signed in (also right after logging in here): go home, or back to the crop the visitor tried to open.
+  if (account) return <Navigate to={next} replace />
 
   // A verified login code comes back with the tokens and the account.
   function handleVerified(verified, tokens) {
     if (!verified) return
+    setNext(takeReturnTo() ?? '/') // before signing in, so the redirect above already has it
     keepLanguageOnLogIn(completeLogIn(tokens))
-    navigate('/', { replace: true })
   }
 
   return (

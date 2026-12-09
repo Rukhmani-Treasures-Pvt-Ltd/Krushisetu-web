@@ -43,7 +43,10 @@ class ListingSerializer(serializers.ModelSerializer):
         return [{'id': photo.id, 'url': url(photo.image.url)} for photo in listing.photos.all()]
 
     def get_seller(self, listing):
-        return {'name': listing.owner.name}
+        """The farmer's name is only for signed-in users; visitors see the crop, not who sells it."""
+        request = self.context.get('request')
+        signed_in = request is None or request.user.is_authenticated
+        return {'name': listing.owner.name if signed_in else None}
 
     def get_contacts(self, listing):
         """How many buyers got the number from this listing. Only for the farmer who owns it."""

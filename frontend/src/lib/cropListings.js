@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { categories } from '../data/categories.js'
 import { findCategory, findUnit, listingTitle } from '../data/sellOptions.js'
+import { useAccount } from './account.js'
 import { api } from './api.js'
 
 // Crop listings from the Django API (/api/listings/).
 // One small store holds what the app has loaded so far:
-//   public:  active listings everyone can see (Explore, home pages)
+//   public:  active listings everyone can see (Explore, home pages), loaded for `viewer`
+//            (the signed-in account id, or null): only signed-in users get the farmer's name
 //   mine:    the signed-in farmer's own listings (every status except deleted)
 //   byId:    single listings opened from a link, saved list or contact (null = not found)
 let state = {
-  public: { status: 'idle', items: [] },
+  public: { viewer: undefined, status: 'idle', items: [] },
   mine: { owner: null, status: 'idle', items: [] },
   byId: {},
 }
@@ -38,14 +40,14 @@ export function fromApi(item) {
 // ---------- loading ----------
 
 // Enough for every listing while the marketplace is small; switch Explore to paged loading later.
-export async function loadPublicListings() {
-  if (state.public.status === 'loading') return
-  update({ public: { ...state.public, status: 'loading' } })
+export async function loadPublicListings(viewer = state.public.viewer ?? null) {
+  if (state.public.status === 'loading' && state.public.viewer === viewer) return
+  update({ public: { ...state.public, viewer, status: 'loading' } })
   try {
-    const data = await api('/listings/?pageSize=100', { auth: false })
-    update({ public: { status: 'ready', items: data.results.map(fromApi) } })
+    const data = await api('/listings/?pageSize=100', { auth: viewer !== null })
+    if (state.public.viewer === viewer) update({ public: { viewer, status: 'ready', items: data.results.map(fromApi) } })
   } catch {
-    update({ public: { ...state.public, status: 'error' } })
+    if (state.public.viewer === viewer) update({ public: { ...state.public, status: 'error' } })
   }
 }
 
@@ -76,11 +78,13 @@ async function loadListing(id) {
 // Active listings as cards, newest first with boosted ones on top (the server's order).
 export function usePublicListings() {
   const { public: current } = useSyncExternalStore(subscribe, getState)
+  // Reloaded when someone logs in or out, so the farmer's name appears or disappears.
+  const viewer = useAccount()?.id ?? null
   useEffect(() => {
-    if (current.status === 'idle') loadPublicListings()
-  }, [current.status])
+    if (current.status === 'idle' || current.viewer !== viewer) loadPublicListings(viewer)
+  }, [current.status, current.viewer, viewer])
   const cards = useMemo(() => current.items.map(toCardListing), [current.items])
-  return { cards, status: current.status, reload: loadPublicListings }
+  return { cards, status: current.status, reload: () => loadPublicListings(viewer) }
 }
 
 // The signed-in farmer's own listings (raw, not cards).
@@ -220,7 +224,8 @@ export function toCardListing(listing) {
     quantity: listing.quantity,
     location: listing.location,
     delivery: listing.delivery !== 'pickup',
-    seller: { name: listing.seller?.name || 'Farmer', verified: false },
+    // No name for signed-out visitors (the server leaves it out).
+    seller: { name: listing.seller?.name ?? null, verified: false },
     boosted: Boolean(listing.boost) && Date.parse(listing.boost.until) > Date.now(),
     // The original listing, so the card can show its crop name in the reader's language.
     source: listing,

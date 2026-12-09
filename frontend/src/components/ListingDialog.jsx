@@ -7,6 +7,7 @@ import { contactCredits, findContact, unlockContact, useContacts } from '../lib/
 import { countView, useListingsById } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { formatPhone } from '../lib/phone.js'
+import { forgetReturnTo, rememberReturnTo } from '../lib/returnTo.js'
 import { timeAgo } from '../lib/time.js'
 
 // Shows the pop-up for ?listing= on any page. Mounted once in the layout.
@@ -14,10 +15,12 @@ export function ListingDialogHost() {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
+  const account = useAccount()
   const id = params.get('listing')
-  const find = useListingsById(id ? [id] : [])
-  const listing = id && find(id)
-  if (!listing) return null
+  // Crop details are for signed-in users; visitors get a login pop-up instead (nothing is loaded).
+  const find = useListingsById(id && account ? [id] : [])
+  const listing = id && account && find(id)
+  if (!id || (account && !listing)) return null
 
   function close() {
     if (location.state?.listingDialog) return navigate(-1)
@@ -31,7 +34,74 @@ export function ListingDialogHost() {
     )
   }
 
+  if (!account) return <LoginPrompt key={id} onClose={close} />
   return <ListingDialog key={id} listing={listing} onClose={close} />
+}
+
+// A modal <dialog>: opens on mount, Escape and a click outside close it, the page behind does not scroll.
+function useModal(onClose) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog.showModal()
+    const root = document.documentElement
+    root.style.overflow = 'hidden'
+    return () => {
+      root.style.overflow = ''
+      if (dialog.open) dialog.close()
+    }
+  }, [])
+  return {
+    ref,
+    onCancel: (event) => {
+      event.preventDefault()
+      onClose()
+    },
+    onClick: (event) => event.target === ref.current && onClose(),
+  }
+}
+
+// Shown to signed-out visitors instead of the crop details, and on the landing page (welcome).
+export function LoginPrompt({ onClose, welcome = false }) {
+  const t = useT()
+  const text = t.buyer.dialog
+  const { pathname, search } = useLocation()
+  const modal = useModal(onClose)
+  const Icon = welcome ? Sprout : Lock
+  // From a crop: after signing in or up, come back here and the crop opens. Welcome: go home.
+  const remember = () => (welcome ? forgetReturnTo() : rememberReturnTo(pathname + search))
+
+  return (
+    <dialog
+      {...modal}
+      aria-labelledby="login-prompt-title"
+      className="m-auto w-[calc(100%-1.5rem)] max-w-sm animate-[fade-up_0.25s_ease-out] rounded-[32px] bg-white p-0 text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+    >
+      <div className="relative p-7 text-center">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={text.close}
+          className="absolute top-3 right-3 grid size-10 place-items-center rounded-full text-muted transition hover:bg-[#f3f5f3] hover:text-foreground"
+        >
+          <X className="size-5" aria-hidden="true" />
+        </button>
+        <span className="mx-auto grid size-16 place-items-center rounded-full bg-primary-soft text-primary">
+          <Icon className="size-7" aria-hidden="true" />
+        </span>
+        <h2 id="login-prompt-title" className="mt-5 text-2xl font-bold tracking-tight">
+          {welcome ? text.welcomeTitle : text.loginTitle}
+        </h2>
+        <p className="mt-2 text-sm text-muted">{welcome ? text.welcomeText : text.loginText}</p>
+        <Link to="/login" onClick={remember} className={`${button} shine mt-6 w-full bg-primary text-white shadow-lg shadow-primary/20`}>
+          {text.login}
+        </Link>
+        <Link to="/signup" onClick={remember} className={`${button} mt-3 w-full border-2 border-primary/20 text-foreground hover:border-primary/50`}>
+          {text.signUp}
+        </Link>
+      </div>
+    </dialog>
+  )
 }
 
 const button = 'flex h-12 items-center justify-center gap-2 rounded-full px-5 font-semibold transition hover:-translate-y-0.5'
@@ -52,13 +122,6 @@ function ContactBox({ t, listing, title }) {
     </div>
   )
 
-  if (!account)
-    return note(
-      text.loginToContact,
-      <Link to="/login" className={`${button} shine mt-3 w-full bg-primary text-white`}>
-        {text.login}
-      </Link>,
-    )
   if (source.ownerId === account.id)
     return note(
       text.ownListing,
@@ -178,24 +241,13 @@ function Gallery({ t, photos, title }) {
 
 function ListingDialog({ listing, onClose }) {
   const t = useT()
-  const ref = useRef(null)
+  const modal = useModal(onClose)
   const text = t.buyer.dialog
   const { source, seller } = listing
   const title = listingTitle(source, t.categories[source.category])
   const group = t.exploreCategories[listing.category] ?? listing.variety
   const unit = t.units[listing.unitId]
   const deliveryLabel = t.delivery[source.delivery]?.label
-
-  useEffect(() => {
-    const dialog = ref.current
-    dialog.showModal()
-    const root = document.documentElement
-    root.style.overflow = 'hidden'
-    return () => {
-      root.style.overflow = ''
-      if (dialog.open) dialog.close()
-    }
-  }, [])
 
   // Count one view when the pop-up opens (the server ignores the owner and repeat visits).
   useEffect(() => countView(source), [source])
@@ -211,13 +263,8 @@ function ListingDialog({ listing, onClose }) {
 
   return (
     <dialog
-      ref={ref}
+      {...modal}
       aria-labelledby="listing-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
-      onClick={(event) => event.target === ref.current && onClose()}
       className="m-auto max-h-[92svh] w-[calc(100%-1.5rem)] max-w-4xl animate-[fade-up_0.25s_ease-out] overflow-y-auto rounded-[32px] bg-white p-0 text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
     >
       <div className="relative grid gap-6 p-5 md:grid-cols-2 md:p-7">
@@ -284,12 +331,12 @@ function ListingDialog({ listing, onClose }) {
                 <img src={seller.photo} alt="" className="size-11 shrink-0 rounded-full object-cover" />
               ) : (
                 <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft font-bold text-primary" aria-hidden="true">
-                  {seller.name[0]}
+                  {(seller.name ?? t.card.farmer)[0]}
                 </span>
               )}
               <div className="min-w-0">
                 <p className="flex items-center gap-1 font-semibold">
-                  {seller.name}
+                  {seller.name ?? t.card.farmer}
                   {seller.verified && <BadgeCheck className="size-4 text-primary" role="img" aria-label={t.card.verifiedSeller} />}
                 </p>
                 <p className="flex items-center text-xs text-muted">
