@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import Logo from '../../components/Logo.jsx'
 import PhoneOtpField from '../../components/PhoneOtpField.jsx'
-import { findAccount, logIn, useAccount } from '../../lib/account.js'
+import { completeLogIn, useAccount } from '../../lib/account.js'
 import { useT } from '../../lib/i18n.js'
 import { keepLanguageOnLogIn } from '../../lib/language.js'
-import { toE164 } from '../../lib/phone.js'
 import AuthShell, { glassCard } from './AuthShell.jsx'
 
 // Existing users log in with their mobile number and a one-time code, every time.
@@ -18,12 +17,11 @@ function LoginPhonePage() {
   const [phone, setPhone] = useState('')
   if (account) return <Navigate to="/" replace />
 
-  function handleVerified(verified) {
-    const number = toE164(phone)
-    if (verified && logIn(number)) {
-      keepLanguageOnLogIn(findAccount(number))
-      navigate('/', { replace: true })
-    }
+  // A verified login code comes back with the tokens and the account.
+  function handleVerified(verified, tokens) {
+    if (!verified) return
+    keepLanguageOnLogIn(completeLogIn(tokens))
+    navigate('/', { replace: true })
   }
 
   return (
@@ -39,12 +37,13 @@ function LoginPhonePage() {
           id="login-phone"
           label={t.phone}
           t={t}
+          purpose="login"
           phone={phone}
           onPhoneChange={setPhone}
           verified={false}
           onVerified={handleVerified}
-          precheck={(number) =>
-            !findAccount(number) && (
+          accountMessage={(code) =>
+            code === 'account_not_found' && (
               <>
                 {text.noAccount}{' '}
                 <Link to="/signup" className="font-semibold underline">

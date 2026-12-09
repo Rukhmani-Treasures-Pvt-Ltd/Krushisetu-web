@@ -8,7 +8,7 @@ import Logo from '../../components/Logo.jsx'
 import { setCollection, useDb } from '../lib/db.js'
 import { cropName } from '../lib/derive.js'
 import { date, dateTime, initials } from '../lib/format.js'
-import { adminLogOut, useAdmin } from '../lib/session.js'
+import { adminLogOut, adminRoleLabel, useAdmin } from '../lib/session.js'
 import { ConfirmHost, Menu, Toaster } from '../ui/Overlay.jsx'
 import { nav } from './nav.js'
 
@@ -255,7 +255,6 @@ export default function AdminLayout() {
     setSeenPath(pathname)
     setDrawer(false)
   }
-  const role = db.roles.find((r) => r.id === admin.role)
   const badges = {
     notifications: db.notifications.filter((n) => !n.read).length,
     tickets: db.tickets.filter((t) => t.status === 'open' || t.status === 'in_progress').length,
@@ -331,10 +330,10 @@ export default function AdminLayout() {
               triggerClass="rounded-full"
               trigger={
                 <span className="flex items-center gap-2 rounded-full py-1 pr-1 pl-1 hover:bg-gray-100 md:pr-2">
-                  <span className="grid size-9 place-items-center rounded-full bg-green-700 text-xs font-bold text-white">{initials(admin.name)}</span>
+                  <span className="grid size-9 place-items-center rounded-full bg-green-700 text-xs font-bold text-white">{initials(admin.name || admin.email)}</span>
                   <span className="hidden text-left md:block">
-                    <span className="block text-sm leading-tight font-semibold text-gray-900">{admin.name}</span>
-                    <span className="block text-xs leading-tight text-gray-500">{role?.name}</span>
+                    <span className="block text-sm leading-tight font-semibold text-gray-900">{admin.name || admin.email}</span>
+                    <span className="block text-xs leading-tight text-gray-500">{adminRoleLabel(admin)}</span>
                   </span>
                   <ChevronDown className="hidden size-4 text-gray-500 md:block" aria-hidden="true" />
                 </span>

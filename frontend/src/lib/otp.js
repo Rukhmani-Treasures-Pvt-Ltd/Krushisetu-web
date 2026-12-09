@@ -1,36 +1,28 @@
-// DEMO ONLY. There is no SMS service yet, so codes are made in the browser and shown
-// on screen. Replace sendOtp/verifyOtp with calls to the backend, which must create,
-// send and check the code itself: a code made in the browser proves nothing.
-export const OTP_IS_DEMO = true
+import { api } from './api.js'
 
-const CODE_LIFETIME = 5 * 60 * 1000
-const MAX_ATTEMPTS = 5
-const pending = new Map()
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// One-time codes come from the Django API, which creates, sends (SMS) and checks them.
+// `purpose` is 'signup' or 'login'. While the API runs in debug mode it also returns the code
+// as `demoCode`, so it can be shown on screen until SMS is connected.
 
-export async function sendOtp(phone) {
-  await wait(700)
-  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
-  pending.set(phone, { code, expires: Date.now() + CODE_LIFETIME, attempts: 0 })
-  return { demoCode: code }
+// Resolves to { ok: true, demoCode, resendIn } or { ok: false, error, retryAfter }.
+// error: 'phone_registered' | 'account_not_found' | 'account_inactive' | 'otp_cooldown' | 'otp_send_limit' | 'network' | ...
+export async function sendOtp(phone, purpose) {
+  try {
+    const data = await api('/auth/otp/send/', { method: 'POST', body: { phone, purpose }, auth: false })
+    return { ok: true, demoCode: data.demoCode ?? null, resendIn: data.resendIn }
+  } catch (error) {
+    return { ok: false, error: error.code, retryAfter: error.body.retryAfter }
+  }
 }
 
-// Resolves to { ok: true } or { ok: false, error: 'wrongCode' | 'expired' | 'tooMany' }.
-export async function verifyOtp(phone, code) {
-  await wait(500)
-  const entry = pending.get(phone)
-  if (!entry || Date.now() > entry.expires) {
-    pending.delete(phone)
-    return { ok: false, error: 'expired' }
+// Resolves to { ok: true, data } or { ok: false, error }.
+// data is { verificationToken } for sign-up and { access, refresh, user } for login.
+// error: 'otp_wrong' | 'otp_expired' | 'otp_too_many_attempts' | 'account_inactive' | 'network' | ...
+export async function verifyOtp(phone, code, purpose) {
+  try {
+    const data = await api('/auth/otp/verify/', { method: 'POST', body: { phone, code, purpose }, auth: false })
+    return { ok: true, data }
+  } catch (error) {
+    return { ok: false, error: error.code }
   }
-  entry.attempts += 1
-  if (entry.code === code) {
-    pending.delete(phone)
-    return { ok: true }
-  }
-  if (entry.attempts >= MAX_ATTEMPTS) {
-    pending.delete(phone)
-    return { ok: false, error: 'tooMany' }
-  }
-  return { ok: false, error: 'wrongCode' }
 }

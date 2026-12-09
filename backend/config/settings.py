@@ -5,6 +5,7 @@ Secrets and machine-specific values come from backend/.env (see .env.example).
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -16,6 +17,11 @@ load_dotenv(BASE_DIR / '.env')
 
 def env_list(name, default=''):
     return [item.strip() for item in os.environ.get(name, default).split(',') if item.strip()]
+
+
+def env_bool(name, default):
+    value = os.environ.get(name)
+    return default if value is None else value.lower() in ('1', 'true', 'yes')
 
 
 SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
@@ -34,9 +40,11 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     # Third party
     'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
     # Krushisetu
     'core',
+    'accounts',
 ]
 
 MIDDLEWARE = [
@@ -78,7 +86,8 @@ DATABASES = {
         'NAME': os.environ.get('DB_NAME', 'krushisetu'),
         'USER': os.environ.get('DB_USER', 'krushisetu'),
         'PASSWORD': os.environ.get('DB_PASSWORD', ''),
-        'HOST': os.environ.get('DB_HOST', 'localhost'),
+        # 127.0.0.1, not localhost: WSL does not forward IPv6 (::1), which costs a 5 s timeout per connection.
+        'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
         'PORT': os.environ.get('DB_PORT', '5432'),
         'CONN_MAX_AGE': 60,
         'CONN_HEALTH_CHECKS': True,
@@ -99,7 +108,13 @@ CACHES = {
 }
 
 
-# Password validation
+# Users: farmers and buyers sign in with mobile number + OTP, staff with email + password.
+
+AUTH_USER_MODEL = 'accounts.User'
+AUTHENTICATION_BACKENDS = ['accounts.backends.PhoneOrEmailBackend']
+
+
+# Password validation (staff passwords)
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
@@ -134,7 +149,41 @@ REST_FRAMEWORK = {
     + (['rest_framework.renderers.BrowsableAPIRenderer'] if DEBUG else []),
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
+    # Every endpoint needs a signed-in user unless it says otherwise (AllowAny).
+    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework_simplejwt.authentication.JWTAuthentication'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    # Per-IP limits for the sign-in endpoints (accounts.throttles.IpScopedThrottle).
+    'DEFAULT_THROTTLE_RATES': {
+        'otp_send': '20/hour',
+        'otp_verify': '60/hour',
+        'signup': '20/hour',
+        'admin_login': '10/minute',
+    },
 }
+
+# Sign-in tokens. The app sends "Authorization: Bearer <access>" and renews it with the refresh token.
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=30),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'AUTH_HEADER_TYPES': ('Bearer',),
+}
+
+
+# One-time codes (accounts/otp.py)
+
+OTP_LENGTH = 6
+OTP_TTL_SECONDS = 5 * 60
+OTP_MAX_ATTEMPTS = 5
+OTP_RESEND_SECONDS = 30
+OTP_MAX_SENDS_PER_HOUR = 5
+# Development only: also return the code in the API response, so the app can show it.
+OTP_RETURN_CODE = env_bool('OTP_RETURN_CODE', DEBUG)
+# How long a verified number may be used to finish signing up.
+SIGNUP_TOKEN_MAX_AGE = 15 * 60
+# Where text messages go. The console backend prints them in the runserver terminal.
+SMS_BACKEND = os.environ.get('SMS_BACKEND', 'accounts.sms.ConsoleSmsBackend')
 
 
 # CORS: the React app (Vite dev server) calls the API from another port.

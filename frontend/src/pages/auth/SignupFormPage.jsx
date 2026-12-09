@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, LoaderCircle } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import PhoneOtpField from '../../components/PhoneOtpField.jsx'
-import { findAccount, saveAccount } from '../../lib/account.js'
+import { signUp } from '../../lib/account.js'
 import { findStateIn, stateOptions } from '../../lib/indianStates.js'
 import { useT } from '../../lib/i18n.js'
 import { setLanguage, useLanguage } from '../../lib/language.js'
-import { toE164 } from '../../lib/phone.js'
 import AuthShell, { glassCard, primaryButton } from './AuthShell.jsx'
 import { roles } from './roles.js'
 import { languages } from './signupText.js'
@@ -40,14 +39,18 @@ function SignupFormPage() {
   const language = useLanguage()
   const all = useT()
   const t = all.form
-  const [phoneVerified, setPhoneVerified] = useState(false)
+  // Proof from the API that this number was verified with a code; sent with the form.
+  const [verificationToken, setVerificationToken] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
+  const phoneVerified = Boolean(verificationToken)
 
   if (!Object.hasOwn(roles, role)) return <Navigate to="/signup" replace />
 
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   const required = [form.name.trim(), phoneVerified, form.state, form.district.trim()]
   const doneCount = required.filter(Boolean).length
-  const canSubmit = doneCount === required.length
+  const canSubmit = doneCount === required.length && !submitting
 
   // Fill the state from the location text, e.g. "Nashik, Maharashtra" or "नाशिक, महाराष्ट्र".
   function guessState() {
@@ -56,12 +59,36 @@ function SignupFormPage() {
     if (match) setForm({ ...form, state: match })
   }
 
-  function handleSubmit(event) {
+  const registered = (
+    <>
+      {t.alreadyRegistered}{' '}
+      <Link to="/login/phone" className="font-semibold underline">
+        {t.logInInstead}
+      </Link>
+    </>
+  )
+
+  async function handleSubmit(event) {
     event.preventDefault()
     if (!canSubmit) return
-    const trimmed = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]))
-    saveAccount({ ...trimmed, phone: toE164(form.phone), role, language, createdAt: new Date().toISOString() })
-    navigate('/signup/done', { replace: true })
+    // The phone number comes from the verification token, not from the form.
+    const { phone: _phone, ...details } = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]))
+    setSubmitting(true)
+    setSubmitError(null)
+    try {
+      await signUp({ ...details, verificationToken, role, language })
+      navigate('/signup/done', { replace: true })
+    } catch (error) {
+      setSubmitting(false)
+      if (error.code === 'verification_expired') {
+        setVerificationToken(null)
+        setSubmitError(t.verificationExpired)
+      } else if (error.code === 'phone_registered') {
+        setSubmitError(registered)
+      } else {
+        setSubmitError(error.code === 'network' ? t.network : error.code === 'invalid' ? t.checkDetails : t.serverError)
+      }
+    }
   }
 
   return (
@@ -105,20 +132,15 @@ function SignupFormPage() {
           id="phone"
           label={t.phone}
           t={t}
+          purpose="signup"
           phone={form.phone}
           onPhoneChange={(phone) => setForm({ ...form, phone })}
           verified={phoneVerified}
-          onVerified={setPhoneVerified}
-          precheck={(phone) =>
-            findAccount(phone) && (
-              <>
-                {t.alreadyRegistered}{' '}
-                <Link to="/login/phone" className="font-semibold underline">
-                  {t.logInInstead}
-                </Link>
-              </>
-            )
-          }
+          onVerified={(ok, data) => {
+            setVerificationToken(ok ? data.verificationToken : null)
+            setSubmitError(null)
+          }}
+          accountMessage={(code) => code === 'phone_registered' && registered}
         />
 
         <Field label={t.location} htmlFor="location">
@@ -186,9 +208,15 @@ function SignupFormPage() {
 
         <div>
           <button type="submit" disabled={!canSubmit} className={primaryButton}>
+            {submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
             {t.submit}
           </button>
-          {!phoneVerified && <p className="mt-2 text-center text-xs text-muted">{t.verifyFirst}</p>}
+          {submitError && (
+            <p role="alert" className="mt-2 text-center text-sm text-red-600">
+              {submitError}
+            </p>
+          )}
+          {!phoneVerified && !submitError && <p className="mt-2 text-center text-xs text-muted">{t.verifyFirst}</p>}
         </div>
       </form>
     </AuthShell>

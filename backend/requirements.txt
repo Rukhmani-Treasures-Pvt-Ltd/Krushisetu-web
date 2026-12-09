@@ -1,6 +1,7 @@
 # Backend dependencies (Python 3.15). Install with: pip install -r requirements.txt
 Django==6.1.4
 djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1  # sign-in tokens (JWT) for the React app
 psycopg[binary]==3.3.9      # PostgreSQL driver
 redis==8.2.0                # Redis client, used by Django's built-in Redis cache
 django-cors-headers==4.9.0  # lets the React app (localhost:5173) call the API

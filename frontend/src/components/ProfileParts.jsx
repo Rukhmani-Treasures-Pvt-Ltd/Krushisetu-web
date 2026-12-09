@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Camera, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Link } from 'react-router'
-import { updateAccount } from '../lib/account.js'
+import { saveProfile, updateAccount } from '../lib/account.js'
 import { compressImage } from '../lib/images.js'
 import { stateOptions } from '../lib/indianStates.js'
 import { setLanguage, siteLanguages, storedLanguage } from '../lib/language.js'
@@ -113,15 +113,23 @@ export function DetailsForm({ t, account, onDone }) {
     language: storedLanguage(),
   })
   const [failed, setFailed] = useState(false)
+  const [saving, setSaving] = useState(false)
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
   const valid = form.name.trim() && form.state && form.district.trim()
 
-  function save(event) {
+  async function save(event) {
     event.preventDefault()
-    if (!valid) return
-    const { language, ...details } = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]))
-    if (!updateAccount(details)) return setFailed(true)
-    setLanguage(language) // the one site language, same as the header picker
+    if (!valid || saving) return
+    const details = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]))
+    setSaving(true)
+    setFailed(false)
+    try {
+      await saveProfile(details) // name, place and language are saved on the server
+    } catch {
+      setSaving(false)
+      return setFailed(true)
+    }
+    setLanguage(details.language) // the one site language, same as the header picker
     onDone()
   }
 
@@ -193,7 +201,7 @@ export function DetailsForm({ t, account, onDone }) {
         </button>
         <button
           type="submit"
-          disabled={!valid}
+          disabled={!valid || saving}
           className="shine h-11 flex-1 rounded-full bg-primary font-medium text-white shadow-md shadow-primary/20 transition hover:bg-primary/90 disabled:bg-primary/50 disabled:shadow-none"
         >
           {t.common.save}

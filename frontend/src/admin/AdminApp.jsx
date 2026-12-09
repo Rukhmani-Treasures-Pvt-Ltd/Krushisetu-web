@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import AdminLayout from './layout/AdminLayout.jsx'
 import { useDb, useDbReady } from './lib/db.js'
 import { personLink } from './lib/derive.js'
-import { useAdmin } from './lib/session.js'
+import { syncAdmin, useAdmin } from './lib/session.js'
 import { LinkButton } from './ui/basics.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
@@ -38,6 +38,9 @@ import NotificationsPage from './pages/NotificationsPage.jsx'
 import StaffPage from './pages/staff/StaffPage.jsx'
 import SupportList from './pages/support/SupportList.jsx'
 import TicketDetail from './pages/support/TicketDetail.jsx'
+
+// Check the stored staff session with the server once, when the admin panel first loads.
+syncAdmin()
 
 // Only signed-in staff see the panel; everyone else goes to the admin login.
 function RequireAdmin() {

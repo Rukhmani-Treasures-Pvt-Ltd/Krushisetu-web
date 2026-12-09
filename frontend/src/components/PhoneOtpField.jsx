@@ -1,17 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, LoaderCircle } from 'lucide-react'
-import { OTP_IS_DEMO, sendOtp, verifyOtp } from '../lib/otp.js'
+import { sendOtp, verifyOtp } from '../lib/otp.js'
 import { formatPhone, isValidPhone, toE164 } from '../lib/phone.js'
 import OtpInput from './OtpInput.jsx'
 
 const RESEND_SECONDS = 30
+// API error codes -> keys in the form text (t). Account errors come from `accountMessage`.
+const errorText = {
+  otp_wrong: 'wrongCode',
+  otp_expired: 'expired',
+  otp_too_many_attempts: 'tooMany',
+  otp_send_limit: 'sendLimit',
+  account_inactive: 'inactive',
+  network: 'network',
+}
 const field =
   'h-12 w-full rounded-full border-2 border-[#e5e7e5] bg-[#fafafa] pr-28 pl-14 text-foreground outline-none transition placeholder:text-muted focus:border-primary focus:bg-white'
 
-// Mobile number with "Send OTP", then a code panel. Calls onVerified(true) once the code
-// checks out, and onVerified(false) if the number changes afterwards.
-// `precheck(phone)` may return a message to stop the code being sent.
-function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerified, precheck }) {
+// Mobile number with "Send OTP", then a code panel. `purpose` is 'signup' or 'login'.
+// Calls onVerified(true, data) once the code checks out (data from the API: a verification
+// token for sign-up, tokens and the user for login), and onVerified(false) if the number changes.
+// `accountMessage(code)` returns what to show for 'phone_registered' / 'account_not_found'.
+function PhoneOtpField({ id, label, t, purpose, phone, onPhoneChange, verified, onVerified, accountMessage }) {
   const [status, setStatus] = useState('idle') // idle | sending | sent | verifying
   const [code, setCode] = useState('')
   const [error, setError] = useState(null)
@@ -25,6 +35,9 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
     const timer = setTimeout(() => setCooldown((seconds) => seconds - 1), 1000)
     return () => clearTimeout(timer)
   }, [cooldown])
+
+  const messageFor = (error, retryAfter) =>
+    accountMessage?.(error) || (error === 'otp_cooldown' ? t.cooldown(retryAfter) : t[errorText[error]] ?? t.serverError)
 
   function reset() {
     request.current += 1
@@ -45,36 +58,46 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
 
   async function send() {
     if (!isValidPhone(phone)) return setError(t.phoneError)
-    const blocked = precheck?.(toE164(phone))
-    if (blocked) return setError(blocked)
 
     const ticket = ++request.current
+    const wasOpen = status === 'sent'
     setError(null)
     setCode('')
     setStatus('sending')
-    const { demoCode } = await sendOtp(toE164(phone))
+    const result = await sendOtp(toE164(phone), purpose)
     if (ticket !== request.current) return
-    setDemoCode(demoCode)
-    setStatus('sent')
-    setCooldown(RESEND_SECONDS)
+    if (result.ok) {
+      setDemoCode(result.demoCode)
+      setStatus('sent')
+      setCooldown(result.resendIn ?? RESEND_SECONDS)
+      return
+    }
+    setError(messageFor(result.error, result.retryAfter))
+    if (result.error === 'otp_cooldown') {
+      // A code was sent moments ago (e.g. before a page reload): let them type it.
+      setStatus('sent')
+      setCooldown(result.retryAfter)
+    } else {
+      setStatus(wasOpen ? 'sent' : 'idle')
+    }
   }
 
   async function verify(value) {
     const ticket = ++request.current
     setStatus('verifying')
     setError(null)
-    const result = await verifyOtp(toE164(phone), value)
+    const result = await verifyOtp(toE164(phone), value, purpose)
     if (ticket !== request.current) return
     if (result.ok) {
       reset()
-      onVerified(true)
+      onVerified(true, result.data)
       return
     }
     setStatus('sent')
     setCode('')
-    setError(t[result.error])
+    setError(messageFor(result.error))
     setShakes((count) => count + 1)
-    if (result.error !== 'wrongCode') {
+    if (result.error !== 'otp_wrong' && result.error !== 'network') {
       setDemoCode(null)
       setCooldown(0)
     }
@@ -145,7 +168,7 @@ function PhoneOtpField({ id, label, t, phone, onPhoneChange, verified, onVerifie
               </button>
             </p>
 
-            {OTP_IS_DEMO && demoCode && (
+            {demoCode && (
               <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 {t.demo} <strong className="font-mono text-sm tracking-widest">{demoCode}</strong>
               </p>

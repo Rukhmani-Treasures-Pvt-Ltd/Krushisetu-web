@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Eye, EyeOff, Info, LogIn } from 'lucide-react'
+import { Eye, EyeOff, LogIn } from 'lucide-react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import Logo from '../../components/Logo.jsx'
-import { adminLogIn, DEMO_PASSWORD, useAdmin } from '../lib/session.js'
+import { adminLogIn, useAdmin } from '../lib/session.js'
 import { Button } from '../ui/basics.jsx'
 import { Field, Input } from '../ui/Form.jsx'
 
@@ -14,11 +14,17 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   if (admin) return <Navigate to={state?.from ?? '/admin'} replace />
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
-    const problem = adminLogIn(email, password)
+    if (busy) return
+    if (!email.trim() || !password) return setError('Enter your email and password.')
+    setBusy(true)
+    setError('')
+    const problem = await adminLogIn(email, password)
+    setBusy(false)
     if (problem) return setError(problem)
     navigate(state?.from ?? '/admin', { replace: true })
   }
@@ -80,16 +86,9 @@ export default function LoginPage() {
               {error}
             </p>
           )}
-          <Button type="submit" size="lg" icon={LogIn} className="mt-6 w-full">
-            Sign in
+          <Button type="submit" size="lg" icon={LogIn} className="mt-6 w-full" disabled={busy}>
+            {busy ? 'Signing in…' : 'Sign in'}
           </Button>
-          <div className="mt-5 flex gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <p>
-              Preview mode (no server yet). Sign in with <strong>pranav@krushisetu.in</strong> and password <strong>{DEMO_PASSWORD}</strong>. Real logins come with the Django
-              backend.
-            </p>
-          </div>
         </form>
       </section>
     </main>

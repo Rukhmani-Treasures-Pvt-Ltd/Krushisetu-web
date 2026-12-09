@@ -95,7 +95,7 @@ export default function DashboardPage() {
     <div>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-gray-900">Welcome back, {admin.name.split(' ')[0]}!</h1>
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-gray-900">Welcome back, {admin.name?.split(' ')[0] || 'Admin'}!</h1>
           <p className="text-sm text-gray-500">Here’s what’s happening on KrushiSetu today.</p>
         </div>
         <p className="flex items-center gap-2 text-sm text-gray-600">

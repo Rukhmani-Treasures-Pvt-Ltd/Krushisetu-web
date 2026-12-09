@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { updateAccount } from './account.js'
+import { setAccountLanguage } from './account.js'
 
 // One site language for every page, signed in or not. It is kept in this browser,
 // so logging in or out never changes it. The account keeps a copy for a new device.
@@ -30,7 +30,7 @@ export function useLanguage() {
 export function setLanguage(id) {
   localStorage.setItem(KEY, id)
   listeners.forEach((listener) => listener())
-  updateAccount({ language: id }) // does nothing when signed out
+  setAccountLanguage(id) // also saved on the account, when signed in
 }
 
 // After logging in: keep the language already chosen in this browser and save it on the account.
