@@ -1,0 +1,14 @@
+from django.urls import path
+
+from . import views
+
+app_name = 'listings'
+
+urlpatterns = [
+    path('', views.ListingListCreateView.as_view(), name='list'),
+    path('mine/', views.MyListingsView.as_view(), name='mine'),
+    path('price-hint/', views.PriceHintView.as_view(), name='price-hint'),
+    path('<int:pk>/', views.ListingDetailView.as_view(), name='detail'),
+    path('<int:pk>/view/', views.ListingViewView.as_view(), name='view'),
+    path('<int:pk>/boost/', views.BoostView.as_view(), name='boost'),
+]

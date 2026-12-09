@@ -1,0 +1,74 @@
+from decimal import Decimal
+
+from django.conf import settings
+from rest_framework import serializers
+
+from accounts.serializers import TrimmedChar
+
+from .models import Listing
+
+
+class ListingSerializer(serializers.ModelSerializer):
+    """A listing as the React app shows it. The farmer's phone number is never included."""
+
+    ownerId = serializers.IntegerField(source='owner_id', read_only=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
+    price = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
+    pricePerQuintal = serializers.DecimalField(source='price_per_quintal', max_digits=14, decimal_places=2, coerce_to_string=False)
+    rejectReason = serializers.CharField(source='reject_reason')
+    boost = serializers.SerializerMethodField()
+    photos = serializers.SerializerMethodField()
+    seller = serializers.SerializerMethodField()
+    createdAt = serializers.DateTimeField(source='created_at')
+    updatedAt = serializers.DateTimeField(source='updated_at')
+
+    class Meta:
+        model = Listing
+        fields = [
+            'id', 'ownerId', 'category', 'group', 'variety', 'grade', 'quantity', 'unit', 'price', 'pricePerQuintal',
+            'negotiable', 'location', 'state', 'district', 'delivery', 'description', 'status', 'rejectReason',
+            'views', 'boost', 'photos', 'seller', 'createdAt', 'updatedAt',
+        ]
+        read_only_fields = fields
+
+    def get_boost(self, listing):
+        if not listing.is_boosted:
+            return None
+        return {'plan': listing.boost_plan, 'until': listing.boosted_until}
+
+    def get_photos(self, listing):
+        request = self.context.get('request')
+        url = request.build_absolute_uri if request else (lambda path: path)
+        return [{'id': photo.id, 'url': url(photo.image.url)} for photo in listing.photos.all()]
+
+    def get_seller(self, listing):
+        return {'name': listing.owner.name}
+
+
+class ListingWriteSerializer(serializers.ModelSerializer):
+    """The sell form's fields. Photos are handled by the view."""
+
+    variety = TrimmedChar(min_length=1, max_length=60)
+    location = TrimmedChar(min_length=2, max_length=120)
+    description = TrimmedChar(max_length=500, required=False, allow_blank=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+
+    class Meta:
+        model = Listing
+        fields = ['category', 'variety', 'grade', 'quantity', 'unit', 'price', 'negotiable', 'location', 'delivery', 'description']
+
+
+class PriceHintSerializer(serializers.Serializer):
+    category = serializers.ChoiceField(choices=Listing.Category.choices)
+    variety = serializers.CharField(required=False, allow_blank=True, max_length=60)
+    unit = serializers.ChoiceField(choices=Listing.Unit.choices, default=Listing.Unit.QUINTAL)
+    exclude = serializers.IntegerField(required=False)
+
+
+class BoostSerializer(serializers.Serializer):
+    plan = serializers.ChoiceField(choices=[])
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['plan'].choices = list(settings.BOOST_PLANS)

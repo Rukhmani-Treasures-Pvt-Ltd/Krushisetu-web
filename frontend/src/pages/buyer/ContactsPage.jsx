@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useListingLink } from '../../lib/listingLink.js'
 import { listingTitle } from '../../data/sellOptions.js'
 import { contactCredits } from '../../lib/buyer.js'
-import { useCardListings } from '../../lib/cropListings.js'
+import { useListingsById } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 import { formatPhone } from '../../lib/phone.js'
 
@@ -12,8 +12,8 @@ function ContactsPage({ account }) {
   const t = useT()
   const text = t.buyer.contactsPage
   const open = useListingLink()
-  const { find } = useCardListings()
   const contacts = account.contacts ?? []
+  const find = useListingsById(contacts.map(({ listingId }) => listingId))
   const credits = contactCredits(account)
 
   return (
@@ -77,7 +77,8 @@ function ContactsPage({ account }) {
                         </Link>
                       ) : (
                         <>
-                          {title} · {text.removed}
+                          {title}
+                          {listing === null && ` · ${text.removed}`}
                         </>
                       )}
                       {' · '}

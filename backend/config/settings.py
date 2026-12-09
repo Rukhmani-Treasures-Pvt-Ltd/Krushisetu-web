@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     # Krushisetu
     'core',
     'accounts',
+    'listings',
 ]
 
 MIDDLEWARE = [
@@ -158,6 +159,8 @@ REST_FRAMEWORK = {
         'otp_verify': '60/hour',
         'signup': '20/hour',
         'admin_login': '10/minute',
+        'listing_create': '30/day',   # per farmer
+        'listing_view': '300/hour',   # per IP
     },
 }
 
@@ -184,6 +187,18 @@ OTP_RETURN_CODE = env_bool('OTP_RETURN_CODE', DEBUG)
 SIGNUP_TOKEN_MAX_AGE = 15 * 60
 # Where text messages go. The console backend prints them in the runserver terminal.
 SMS_BACKEND = os.environ.get('SMS_BACKEND', 'accounts.sms.ConsoleSmsBackend')
+
+
+# Crop listings (listings app)
+
+LISTING_MAX_PHOTOS = 5
+LISTING_PHOTO_MAX_BYTES = 5 * 1024 * 1024
+# Photos are resized so the longer side is at most this many pixels.
+LISTING_PHOTO_MAX_SIDE = 1280
+# Boost plans: hours each plan adds. Test mode: no payment is taken yet.
+BOOST_PLANS = {'quick': 15, 'day': 30, 'weekend': 72}
+# Room for 5 phone photos in one upload (Django's default limit is 2.5 MB of form fields).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 
 # CORS: the React app (Vite dev server) calls the API from another port.

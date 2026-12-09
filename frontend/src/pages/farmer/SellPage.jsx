@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, LoaderCircle, LocateFixed, Sparkles, Upload, X } from 'lucide-react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { deliveryOptions, findUnit, grades, sellCategories, units } from '../../data/sellOptions.js'
-import { getListing, saveListing, usePublishedListings } from '../../lib/cropListings.js'
+import { publishListing, suggestPrice, useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
-import { compressImage } from '../../lib/images.js'
-import { suggestPrice } from '../../lib/priceHint.js'
+import { compressPhoto } from '../../lib/images.js'
 
 const STEPS = 6
 const MAX_PHOTOS = 5
+// `photos` items are { id, url } (already uploaded) or { blob, url } (new, not uploaded yet).
 const emptyDraft = {
   photos: [],
   category: '',
@@ -50,7 +50,20 @@ const toNumberText = (value) =>
     .replace(/(\..*)\./g, '$1')
     .slice(0, 9)
 
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+const fromListing = (listing) => ({
+  photos: listing.photoItems,
+  category: listing.category,
+  variety: listing.variety,
+  grade: listing.grade,
+  quantity: String(listing.quantity),
+  unit: listing.unit,
+  price: String(listing.price),
+  negotiable: listing.negotiable,
+  location: listing.location,
+  delivery: listing.delivery,
+  description: listing.description,
+})
+
 const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
 
 function StepHeading({ title, text }) {
@@ -75,7 +88,7 @@ function PhotosStep({ t, photos, setPhotos }) {
     if (!images.length || room <= 0) return
     setBusy(true)
     try {
-      const added = await Promise.all(images.slice(0, room).map((file) => compressImage(file)))
+      const added = await Promise.all(images.slice(0, room).map((file) => compressPhoto(file)))
       setPhotos((current) => [...current, ...added].slice(0, MAX_PHOTOS))
     } catch {
       setError('photoError')
@@ -89,8 +102,8 @@ function PhotosStep({ t, photos, setPhotos }) {
       <StepHeading title={t.sell.photosTitle} text={t.sell.photosText} />
       <div className="flex flex-wrap justify-center gap-4">
         {photos.map((photo, i) => (
-          <div key={photo.slice(-40) + i} className="relative size-36 animate-pop overflow-hidden rounded-3xl shadow-md">
-            <img src={photo} alt={t.sell.photoAlt(i + 1)} className="size-full object-cover" />
+          <div key={photo.id ?? photo.url.slice(-40) + i} className="relative size-36 animate-pop overflow-hidden rounded-3xl shadow-md">
+            <img src={photo.url} alt={t.sell.photoAlt(i + 1)} className="size-full object-cover" />
             {i === 0 && <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white">{t.sell.cover}</span>}
             <button
               type="button"
@@ -228,13 +241,16 @@ function QuantityStep({ t, draft, update }) {
   )
 }
 
-function PriceStep({ t, draft, update, published, editId }) {
+function PriceStep({ t, draft, update, editId }) {
   const [hint, setHint] = useState(undefined)
+  const [checking, setChecking] = useState(false)
   const unit = t.units[findUnit(draft.unit).id]
   const total = Number(draft.price) * Number(draft.quantity)
 
-  function suggest() {
-    const result = suggestPrice(draft, published, editId)
+  async function suggest() {
+    setChecking(true)
+    const result = await suggestPrice(draft, editId)
+    setChecking(false)
     setHint(result)
     if (result?.count) update({ price: String(result.average) })
   }
@@ -253,8 +269,12 @@ function PriceStep({ t, draft, update, published, editId }) {
           className={`${input} h-20 px-14 text-center text-3xl font-bold`}
         />
       </div>
-      <button type="button" onClick={suggest} className={`${backButton} mt-4 h-12 w-full px-4 text-sm`}>
-        <Sparkles className="size-4 shrink-0 text-primary" aria-hidden="true" />
+      <button type="button" onClick={suggest} disabled={checking} className={`${backButton} mt-4 h-12 w-full px-4 text-sm disabled:opacity-60`}>
+        {checking ? (
+          <LoaderCircle className="size-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
+        ) : (
+          <Sparkles className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        )}
         {t.sell.suggest}
       </button>
       <div aria-live="polite">
@@ -362,21 +382,25 @@ function LocationStep({ t, draft, update, account }) {
 }
 
 // Six-step "Sell Your Crop" wizard. `?step=` keeps the browser back button working;
-// `?edit=<id>` opens an existing listing for editing.
+// `?edit=<id>` opens one of the farmer's listings for editing.
 function SellPage({ account }) {
+  const [params] = useSearchParams()
+  const editId = params.get('edit')
+  const { listings, status } = useMyListings(editId ? account : null)
+  if (!editId) return <SellForm account={account} original={null} />
+  const original = listings.find((listing) => listing.id === editId)
+  if (!original) return status === 'ready' || status === 'error' ? <Navigate to="/my-listings" replace /> : null
+  return <SellForm key={editId} account={account} original={original} />
+}
+
+function SellForm({ account, original }) {
   const t = useT()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const published = usePublishedListings()
-  const editId = params.get('edit')
-  const [original] = useState(() => (editId ? getListing(editId) : null))
-  const [draft, setDraft] = useState(() =>
-    original ? { ...emptyDraft, ...original, quantity: String(original.quantity), price: String(original.price) } : emptyDraft,
-  )
-  const [storageFull, setStorageFull] = useState(false)
-
-  if (editId && original?.ownerPhone !== account.phone) return <Navigate to="/my-listings" replace />
+  const [draft, setDraft] = useState(() => (original ? fromListing(original) : emptyDraft))
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(null) // a key of t.sell.errors
 
   // Never show a step whose earlier steps are unfinished (e.g. after a page refresh).
   const firstUnfinished = stepDone.findIndex((done) => !done(draft)) + 1 || STEPS
@@ -396,35 +420,20 @@ function SellPage({ account }) {
     else goToStep(step - 1, { replace: true })
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
-    if (!canContinue) return
+    if (!canContinue || saving) return
     if (step < STEPS) return goToStep(step + 1, { state: { wizard: true } })
 
-    const now = new Date().toISOString()
-    const listing = {
-      id: original?.id ?? newId(),
-      ownerPhone: account.phone,
-      photos: draft.photos,
-      category: draft.category,
-      variety: draft.variety.trim(),
-      grade: draft.grade,
-      quantity: Number(draft.quantity),
-      unit: draft.unit,
-      price: Number(draft.price),
-      negotiable: draft.negotiable,
-      location: draft.location.trim(),
-      delivery: draft.delivery,
-      description: draft.description.trim(),
-      views: original?.views ?? 0,
-      createdAt: original?.createdAt ?? now,
-      updatedAt: now,
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const listing = await publishListing(draft, original)
+      navigate(`/sell/published/${listing.id}${original ? '?updated' : ''}`, { replace: true })
+    } catch (error) {
+      setSaving(false)
+      setSaveError(error.code in t.sell.errors ? error.code : error.code === 'server_error' ? 'server' : 'invalid')
     }
-    if (!saveListing(listing)) {
-      setStorageFull(true)
-      return
-    }
-    navigate(`/sell/published/${listing.id}${original ? '?updated' : ''}`, { replace: true })
   }
 
   const props = { t, draft, update }
@@ -463,12 +472,12 @@ function SellPage({ account }) {
         {step === 2 && <CategoryStep {...props} />}
         {step === 3 && <VarietyStep {...props} />}
         {step === 4 && <QuantityStep {...props} />}
-        {step === 5 && <PriceStep {...props} published={published} editId={original?.id} />}
+        {step === 5 && <PriceStep {...props} editId={original?.id} />}
         {step === 6 && <LocationStep {...props} account={account} />}
 
-        {storageFull && step === STEPS && (
+        {saveError && step === STEPS && (
           <p role="alert" className="mt-6 text-center text-sm text-red-600">
-            {t.sell.storageFull}
+            {t.sell.errors[saveError]}
           </p>
         )}
 
@@ -479,8 +488,13 @@ function SellPage({ account }) {
               {t.common.back}
             </button>
           )}
-          <button type="submit" disabled={!canContinue} className={nextButton}>
-            {step < STEPS ? (
+          <button type="submit" disabled={!canContinue || saving} className={nextButton}>
+            {saving ? (
+              <>
+                <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                {t.sell.saving}
+              </>
+            ) : step < STEPS ? (
               <>
                 {t.sell.continue}
                 <ArrowRight className="size-4" aria-hidden="true" />

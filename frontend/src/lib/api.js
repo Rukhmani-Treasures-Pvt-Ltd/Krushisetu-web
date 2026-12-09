@@ -74,10 +74,11 @@ async function request(path, { method = 'GET', body, token } = {}) {
       method,
       headers: {
         Accept: 'application/json',
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        // FormData (photo uploads) sets its own multipart Content-Type.
+        ...(body !== undefined && !(body instanceof FormData) && { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: `Bearer ${token}` }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, { code: 'network', detail: 'Could not reach the server.' })

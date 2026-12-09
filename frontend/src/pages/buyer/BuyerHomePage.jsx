@@ -3,9 +3,8 @@ import { Link } from 'react-router'
 import CropCard from '../../components/CropCard.jsx'
 import Reveal from '../../components/Reveal.jsx'
 import { categories } from '../../data/categories.js'
-import { sponsoredListings } from '../../data/listings.js'
 import { contactCredits } from '../../lib/buyer.js'
-import { useCardListings } from '../../lib/cropListings.js'
+import { useCategoryCounts, usePublicListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 
 function SectionTitle({ icon, title, t }) {
@@ -47,9 +46,10 @@ function ContactsBanner({ t, credits }) {
 // Home page for a signed-in buyer.
 function BuyerHomePage({ account }) {
   const t = useT()
-  const { cards, all } = useCardListings()
-  const sponsored = [...cards.filter((listing) => listing.boosted), ...sponsoredListings].slice(0, 4)
-  const recent = all.slice(0, 8)
+  const { cards, status } = usePublicListings()
+  const counts = useCategoryCounts()
+  const sponsored = cards.filter((listing) => listing.boosted).slice(0, 4)
+  const recent = [...cards].sort((a, b) => b.source.createdAt.localeCompare(a.source.createdAt)).slice(0, 8)
 
   return (
     <main className="min-h-[calc(100svh-4rem)] bg-[#fafbfa]">
@@ -57,7 +57,7 @@ function BuyerHomePage({ account }) {
         <ContactsBanner t={t} credits={contactCredits(account)} />
 
         <nav aria-label={t.explore.categories} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {categories.map(({ id, count, icon: Icon, color }, i) => (
+          {categories.map(({ id, icon: Icon, color }, i) => (
             <Link
               key={id}
               to={`/explore?category=${id}`}
@@ -69,7 +69,7 @@ function BuyerHomePage({ account }) {
               </span>
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium text-foreground">{t.exploreCategories[id]}</span>
-                <span className="block text-[11px] text-muted">{t.explore.categoryCount(count.toLocaleString('en-IN'))}</span>
+                <span className="block text-[11px] text-muted">{t.explore.categoryCount(counts[id].toLocaleString('en-IN'))}</span>
               </span>
             </Link>
           ))}
@@ -89,6 +89,7 @@ function BuyerHomePage({ account }) {
           <ChevronRight className="size-6 transition group-hover:translate-x-1" aria-hidden="true" />
         </Link>
 
+        {sponsored.length > 0 && (
         <section aria-label={t.landing.sponsored}>
           <SectionTitle t={t} title={t.landing.sponsored} icon={<Star className="size-5 fill-amber-400 text-amber-400" aria-hidden="true" />} />
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -99,6 +100,7 @@ function BuyerHomePage({ account }) {
             ))}
           </div>
         </section>
+        )}
 
         <section aria-label={t.buyer.home.recent}>
           <SectionTitle t={t} title={t.buyer.home.recent} />
@@ -109,6 +111,11 @@ function BuyerHomePage({ account }) {
               </Reveal>
             ))}
           </div>
+          {recent.length === 0 && (
+            <p role="status" className="rounded-[28px] bg-white px-6 py-10 text-center text-muted ring-1 ring-card-line">
+              {status === 'loading' || status === 'idle' ? t.explore.loading : status === 'error' ? t.explore.loadError : t.explore.empty}
+            </p>
+          )}
         </section>
       </div>
     </main>

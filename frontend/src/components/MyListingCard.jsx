@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Clock, Eye, Images, MapPin, Package, Plus, Zap } from 'lucide-react'
+import { CircleAlert, Clock, Eye, Images, MapPin, Package, Plus, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { hoursLeft, isBoosted } from '../lib/boost.js'
@@ -11,13 +11,27 @@ import { timeAgo } from '../lib/time.js'
 function MyListingCard({ listing }) {
   const t = useT()
   const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteFailed, setDeleteFailed] = useState(false)
   const cancelRef = useRef(null)
+  const live = listing.status === 'active'
   const title = listingTitle(listing, t.categories[listing.category])
   const unit = t.units[listing.unit] ?? listing.unit
 
   useEffect(() => {
     if (confirming) cancelRef.current?.focus()
   }, [confirming])
+
+  async function remove() {
+    setDeleting(true)
+    setDeleteFailed(false)
+    try {
+      await deleteListing(listing.id)
+    } catch {
+      setDeleteFailed(true)
+      setDeleting(false)
+    }
+  }
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-[32px] border border-card-line bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/5">
@@ -26,7 +40,12 @@ function MyListingCard({ listing }) {
         <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-muted">
           {t.listing.grade(t.grades[listing.grade] ?? listing.grade)}
         </span>
-        {isBoosted(listing) && (
+        {!live && (
+          <span className="absolute top-3 right-3 rounded-full bg-slate-800/85 px-2.5 py-1 text-[11px] font-semibold text-white">
+            {t.listing.status[listing.status] ?? listing.status}
+          </span>
+        )}
+        {live && isBoosted(listing) && (
           <span className="absolute top-3 right-3 flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
             <Zap className="size-3 fill-current" aria-hidden="true" />
             {t.boost.boosted} · {t.boost.timeLeft(hoursLeft(listing))}
@@ -52,6 +71,12 @@ function MyListingCard({ listing }) {
           </p>
         </div>
         {listing.negotiable && <span className="mt-2 self-start rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white">{t.common.negotiable}</span>}
+        {listing.status === 'rejected' && listing.rejectReason && (
+          <p className="mt-3 flex gap-1.5 rounded-2xl bg-red-50 p-3 text-xs text-red-700">
+            <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+            {t.listing.rejectedBecause(listing.rejectReason)}
+          </p>
+        )}
 
         <div className="mt-3 space-y-1.5 border-t border-card-line pt-3 text-xs text-muted">
           <div className="flex items-center justify-between gap-3">
@@ -86,8 +111,9 @@ function MyListingCard({ listing }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => deleteListing(listing.id)}
-                    className="rounded-full bg-red-600 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-red-700"
+                    onClick={remove}
+                    disabled={deleting}
+                    className="rounded-full bg-red-600 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
                   >
                     {t.listing.delete}
                   </button>
@@ -95,12 +121,16 @@ function MyListingCard({ listing }) {
               </>
             ) : (
               <>
-                <Link
-                  to={`/boost?listing=${listing.id}`}
-                  className="rounded-full bg-amber-600 px-4 py-1.5 text-sm font-semibold whitespace-nowrap text-white shadow-sm transition hover:bg-amber-700"
-                >
-                  {t.listing.boostNow}
-                </Link>
+                {live ? (
+                  <Link
+                    to={`/boost?for=${listing.id}`}
+                    className="rounded-full bg-amber-600 px-4 py-1.5 text-sm font-semibold whitespace-nowrap text-white shadow-sm transition hover:bg-amber-700"
+                  >
+                    {t.listing.boostNow}
+                  </Link>
+                ) : (
+                  <span />
+                )}
                 <Link to={`/sell?edit=${listing.id}`} className="rounded-full px-3 py-1.5 text-sm font-medium text-foreground transition hover:bg-[#f3f5f3]">
                   {t.listing.edit}
                 </Link>
@@ -114,9 +144,29 @@ function MyListingCard({ listing }) {
               </>
             )}
           </div>
+          {deleteFailed && (
+            <p role="alert" className="mt-2 text-xs text-red-600">
+              {t.listing.deleteError}
+            </p>
+          )}
         </div>
       </div>
     </article>
+  )
+}
+
+// Shown instead of the list while it loads, or if it could not be loaded.
+export function ListingsStatus({ status, onRetry }) {
+  const t = useT()
+  return (
+    <div role="status" className="rounded-[32px] border border-card-line bg-white px-6 py-12 text-center text-muted shadow-sm">
+      <p>{status === 'error' ? t.listing.loadError : t.listing.loading}</p>
+      {status === 'error' && (
+        <button type="button" onClick={onRetry} className="mt-4 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-white transition hover:bg-primary/90">
+          {t.listing.retry}
+        </button>
+      )}
+    </div>
   )
 }
 

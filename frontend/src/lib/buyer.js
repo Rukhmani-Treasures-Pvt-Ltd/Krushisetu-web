@@ -1,5 +1,4 @@
 import { updateAccount } from './account.js'
-import { updateListing } from './cropListings.js'
 
 // Contact packs from the design. Names are in t.buyer.plansPage.packs.
 export const contactPacks = [
@@ -22,32 +21,9 @@ export function buyPack(account, pack) {
   return updateAccount({ contactCredits: total }) ? total : null
 }
 
-// Spends one credit to reveal the farmer's number for a published listing.
-// The number is copied onto the account, so it stays even if the listing is later removed.
-export function unlockContact(account, listing) {
-  if (findContact(account, listing.id)) return true
-  if (contactCredits(account) < 1) return false
-  const contact = {
-    listingId: listing.id,
-    phone: listing.ownerPhone,
-    farmerName: listing.farmerName,
-    crop: { category: listing.category, variety: listing.variety },
-    unlockedAt: new Date().toISOString(),
-  }
-  return updateAccount({ contactCredits: contactCredits(account) - 1, contacts: [contact, ...(account.contacts ?? [])] })
-}
-
 export const isSaved = (account, listingId) => Boolean(account?.saved?.includes(listingId))
 
 export function toggleSaved(account, listingId) {
   const saved = account.saved ?? []
   return updateAccount({ saved: isSaved(account, listingId) ? saved.filter((id) => id !== listingId) : [listingId, ...saved] })
-}
-
-// Counts one view per listing per page load when someone other than the owner opens it.
-const viewed = new Set()
-export function countView(listing, account) {
-  if (!listing || viewed.has(listing.id) || listing.ownerPhone === account?.phone) return
-  viewed.add(listing.id)
-  updateListing({ ...listing, views: (listing.views ?? 0) + 1 })
 }

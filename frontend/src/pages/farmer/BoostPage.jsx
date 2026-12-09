@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { ArrowLeft, Check, ChevronDown, CircleCheck, Plus, Star, Zap } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { listingTitle } from '../../data/sellOptions.js'
-import { boostEnds, boostListing, boostPlans } from '../../lib/boost.js'
-import { usePublishedListings } from '../../lib/cropListings.js'
+import { boostEnds, boostPlans } from '../../lib/boost.js'
+import { ListingsStatus } from '../../components/MyListingCard.jsx'
+import { boostListing, useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 
 const card = 'rounded-2xl border border-card-line bg-white p-5 shadow-sm'
@@ -136,23 +137,33 @@ function BoostPage({ account }) {
   const t = useT()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const mine = usePublishedListings().filter((listing) => listing.ownerPhone === account.phone)
-  const [listingId, setListingId] = useState(params.get('listing'))
+  // Only live listings can be boosted.
+  const { listings, status, reload } = useMyListings(account)
+  const mine = listings.filter((listing) => listing.status === 'active')
+  // ?for=<id> (not ?listing=, which opens the listing pop-up on any page)
+  const [listingId, setListingId] = useState(params.get('for'))
   const [plan, setPlan] = useState(null)
   const [done, setDone] = useState(null)
   const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   // The listing from the link, else the newest one.
   const selected = mine.find(({ id }) => id === listingId) ?? mine[0]
   const chosen = boostPlans.find(({ id }) => id === plan)
 
-  function handleBoost() {
-    const until = boostListing(selected, chosen)
-    setFailed(!until)
-    if (until) {
-      setDone({ title: listingTitle(selected, t.categories[selected.category]), until })
+  async function handleBoost() {
+    if (busy) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      const boosted = await boostListing(selected.id, chosen.id)
+      setDone({ title: listingTitle(boosted, t.categories[boosted.category]), until: boosted.boost.until })
       setPlan(null)
       window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -184,7 +195,9 @@ function BoostPage({ account }) {
         <div className="stagger mt-8 space-y-6">
           {done ? <Success t={t} done={done} onAgain={() => setDone(null)} /> : <Benefits t={t} />}
 
-          {mine.length > 0 ? (
+          {mine.length === 0 && status !== 'ready' ? (
+            <ListingsStatus status={status} onRetry={reload} />
+          ) : mine.length > 0 ? (
             <ListingPicker t={t} mine={mine} selected={selected} onSelect={setListingId} />
           ) : (
             <section className={`${card} text-center`}>
@@ -214,7 +227,8 @@ function BoostPage({ account }) {
               <button
                 type="button"
                 onClick={handleBoost}
-                className="shine flex h-12 shrink-0 items-center gap-2 rounded-full bg-amber-500 px-6 font-semibold text-white shadow-lg shadow-amber-500/25 transition hover:-translate-y-0.5 hover:bg-amber-600"
+                disabled={busy}
+                className="shine disabled:opacity-60 flex h-12 shrink-0 items-center gap-2 rounded-full bg-amber-500 px-6 font-semibold text-white shadow-lg shadow-amber-500/25 transition hover:-translate-y-0.5 hover:bg-amber-600"
               >
                 <Zap className="size-4" aria-hidden="true" />
                 {t.boost.boostFor(chosen.price)}

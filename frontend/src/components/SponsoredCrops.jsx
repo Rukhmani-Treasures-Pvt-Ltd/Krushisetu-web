@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
-import { sponsoredListings } from '../data/listings.js'
-import { isBoosted } from '../lib/boost.js'
-import { toCardListing, usePublishedListings } from '../lib/cropListings.js'
+import { usePublicListings } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import CropCard from './CropCard.jsx'
 import Reveal from './Reveal.jsx'
@@ -11,11 +9,16 @@ import SectionHeading from './SectionHeading.jsx'
 const arrow =
   'hidden size-8 place-items-center rounded-full border border-card-line bg-white text-foreground shadow-sm transition hover:border-primary hover:text-primary active:scale-90 disabled:pointer-events-none disabled:opacity-40 md:grid'
 
+// Farmers' boosted listings. Hidden while there are none.
 function SponsoredCrops() {
+  const { cards } = usePublicListings()
+  const items = cards.filter((listing) => listing.boosted)
+  if (items.length === 0) return null
+  return <SponsoredRail items={items} />
+}
+
+function SponsoredRail({ items }) {
   const t = useT()
-  const published = usePublishedListings()
-  // Farmers' boosted listings come first, then the sample sponsored crops.
-  const items = [...published.filter(isBoosted).map(toCardListing), ...sponsoredListings]
   const rail = useRef(null)
   const [edges, setEdges] = useState({ start: true, end: false })
 

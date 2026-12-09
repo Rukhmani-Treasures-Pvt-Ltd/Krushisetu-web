@@ -1,15 +1,16 @@
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { listingTitle } from '../../data/sellOptions.js'
-import { usePublishedListings } from '../../lib/cropListings.js'
+import { useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 
 function PublishedPage({ account }) {
   const t = useT()
   const { id } = useParams()
   const [params] = useSearchParams()
-  const listing = usePublishedListings().find((item) => item.id === id && item.ownerPhone === account.phone)
+  const { listings, status } = useMyListings(account)
+  const listing = listings.find((item) => item.id === id)
 
-  if (!listing) return <Navigate to="/my-listings" replace />
+  if (!listing) return status === 'ready' || status === 'error' ? <Navigate to="/my-listings" replace /> : null
   const updated = params.has('updated')
 
   return (

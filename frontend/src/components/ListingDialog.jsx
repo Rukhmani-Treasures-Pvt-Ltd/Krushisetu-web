@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { BadgeCheck, Calendar, Eye, Lock, MapPin, MessageCircle, Package, Phone, Sprout, Star, Truck, Wheat, X } from 'lucide-react'
+import { BadgeCheck, Calendar, Eye, MapPin, MessageCircle, Package, Phone, Sprout, Star, Truck, Wheat, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { useAccount } from '../lib/account.js'
-import { contactCredits, countView, findContact, unlockContact } from '../lib/buyer.js'
-import { useCardListings } from '../lib/cropListings.js'
+import { findContact } from '../lib/buyer.js'
+import { countView, useListingsById } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { formatPhone } from '../lib/phone.js'
 import { timeAgo } from '../lib/time.js'
@@ -14,8 +14,8 @@ export function ListingDialogHost() {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const { find } = useCardListings()
   const id = params.get('listing')
+  const find = useListingsById(id ? [id] : [])
   const listing = id && find(id)
   if (!listing) return null
 
@@ -38,9 +38,6 @@ const button = 'flex h-12 items-center justify-center gap-2 rounded-full px-5 fo
 
 function ContactBox({ t, listing, title }) {
   const account = useAccount()
-  const { pathname, search } = useLocation()
-  const [askToBuy, setAskToBuy] = useState(false)
-  const [failed, setFailed] = useState(false)
   const source = listing.source
   const text = t.buyer.dialog
   const note = (message, action) => (
@@ -50,7 +47,6 @@ function ContactBox({ t, listing, title }) {
     </div>
   )
 
-  if (!source) return note(text.sample)
   if (!account)
     return note(
       text.loginToContact,
@@ -58,7 +54,7 @@ function ContactBox({ t, listing, title }) {
         {text.login}
       </Link>,
     )
-  if (source.ownerPhone === account.phone)
+  if (source.ownerId === account.id)
     return note(
       text.ownListing,
       <Link to={`/sell?edit=${source.id}`} className="mt-2 inline-block font-semibold text-primary hover:underline">
@@ -97,37 +93,8 @@ function ContactBox({ t, listing, title }) {
     )
   }
 
-  const credits = contactCredits(account)
-  function getNumber() {
-    if (credits < 1) return setAskToBuy(true)
-    setFailed(!unlockContact(account, { ...source, farmerName: listing.seller.name }))
-  }
-
-  return (
-    <div>
-      <button type="button" onClick={getNumber} className={`${button} shine w-full bg-primary text-white shadow-lg shadow-primary/20`}>
-        <Lock className="size-4" aria-hidden="true" />
-        {text.getNumber}
-      </button>
-      {credits > 0 && <p className="mt-2 text-center text-xs text-muted">{text.usesOne(credits)}</p>}
-      {failed && (
-        <p role="alert" className="mt-2 text-center text-sm text-red-600">
-          {text.unlockError}
-        </p>
-      )}
-      {askToBuy && (
-        <div role="status" className="mt-3 animate-fade-up rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <p>{text.noCredits}</p>
-          <Link
-            to={`/plans?back=${encodeURIComponent(pathname + search)}`}
-            className={`${button} shine mt-3 w-full bg-amber-500 text-white shadow-md shadow-amber-500/20 hover:bg-amber-600`}
-          >
-            {text.seePlans}
-          </Link>
-        </div>
-      )}
-    </div>
-  )
+  // Unlocking numbers moves to the server in the next step (contacts module).
+  return note(text.contactSoon)
 }
 
 function Gallery({ t, photos, title }) {
@@ -163,15 +130,13 @@ function Gallery({ t, photos, title }) {
 
 function ListingDialog({ listing, onClose }) {
   const t = useT()
-  const account = useAccount()
   const ref = useRef(null)
   const text = t.buyer.dialog
   const { source, seller } = listing
-  const title = source ? listingTitle(source, t.categories[source.category]) : listing.name
-  const group = source ? (t.exploreCategories[listing.category] ?? listing.variety) : listing.variety
-  const unit = t.units[listing.unitId ?? 'quintal']
-  const photos = source ? source.photos : [listing.image].filter(Boolean)
-  const deliveryLabel = source ? t.delivery[source.delivery]?.label : t.delivery[listing.delivery ? 'delivery' : 'pickup'].label
+  const title = listingTitle(source, t.categories[source.category])
+  const group = t.exploreCategories[listing.category] ?? listing.variety
+  const unit = t.units[listing.unitId]
+  const deliveryLabel = t.delivery[source.delivery]?.label
 
   useEffect(() => {
     const dialog = ref.current
@@ -184,17 +149,17 @@ function ListingDialog({ listing, onClose }) {
     }
   }, [])
 
-  // Count one view when the pop-up opens (countView ignores repeats and the owner).
-  useEffect(() => countView(source, account), [source, account])
+  // Count one view when the pop-up opens (the server ignores the owner and repeat visits).
+  useEffect(() => countView(source), [source])
 
   const facts = [
     { icon: Package, label: text.available, value: `${listing.quantity.toLocaleString('en-IN')} ${unit}` },
     { icon: Wheat, label: text.grade, value: t.grades[listing.grade] ?? listing.grade },
     { icon: Truck, label: text.delivery, value: deliveryLabel },
     { icon: MapPin, label: text.location, value: listing.location },
-    source && { icon: Calendar, label: text.posted, value: timeAgo(source.createdAt, t.locale) },
-    source && { icon: Eye, label: text.views, value: (source.views ?? 0).toLocaleString('en-IN') },
-  ].filter(Boolean)
+    { icon: Calendar, label: text.posted, value: timeAgo(source.createdAt, t.locale) },
+    { icon: Eye, label: text.views, value: source.views.toLocaleString('en-IN') },
+  ]
 
   return (
     <dialog
@@ -217,7 +182,7 @@ function ListingDialog({ listing, onClose }) {
           <X className="size-5" aria-hidden="true" />
         </button>
 
-        <Gallery t={t} photos={photos} title={title} />
+        <Gallery t={t} photos={source.photos} title={title} />
 
         <div className="min-w-0">
           <p className="text-sm text-muted">{group}</p>
@@ -237,7 +202,7 @@ function ListingDialog({ listing, onClose }) {
                 {t.card.verified}
               </span>
             )}
-            {source?.negotiable && <span className="rounded-full bg-primary px-2.5 py-1 text-white">{t.common.negotiable}</span>}
+            {source.negotiable && <span className="rounded-full bg-primary px-2.5 py-1 text-white">{t.common.negotiable}</span>}
           </div>
 
           <p className="mt-4">
@@ -257,7 +222,7 @@ function ListingDialog({ listing, onClose }) {
             ))}
           </dl>
 
-          {source?.description && (
+          {source.description && (
             <section className="mt-4">
               <h3 className="text-sm font-semibold">{text.about}</h3>
               <p className="mt-1 text-sm whitespace-pre-line text-muted">{source.description}</p>

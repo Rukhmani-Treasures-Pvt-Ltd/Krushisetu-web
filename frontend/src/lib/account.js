@@ -42,8 +42,8 @@ export function useAccount() {
   }, [current])
 }
 
-// An account known to this browser (e.g. a listing owner's name and photo).
-export function findAccount(phone) {
+// An account stored in this browser.
+function findAccount(phone) {
   return readAccounts()[phone] ?? null
 }
 

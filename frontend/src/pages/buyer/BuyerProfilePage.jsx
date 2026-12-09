@@ -5,7 +5,7 @@ import CropCard from '../../components/CropCard.jsx'
 import { DetailsForm, PhotoPicker } from '../../components/ProfileParts.jsx'
 import { signOut } from '../../lib/account.js'
 import { contactCredits } from '../../lib/buyer.js'
-import { useCardListings } from '../../lib/cropListings.js'
+import { useListingsById } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 import { stateLabel } from '../../lib/indianStates.js'
 import { setLanguage, siteLanguages, useLanguage } from '../../lib/language.js'
@@ -113,8 +113,9 @@ function SettingsTab({ t, account }) {
 }
 
 function SavedTab({ t, account }) {
-  const { find } = useCardListings()
-  const saved = (account.saved ?? []).map(find).filter(Boolean)
+  const ids = account.saved ?? []
+  const find = useListingsById(ids)
+  const saved = ids.map(find).filter(Boolean)
   const text = t.buyer.profile
 
   if (saved.length === 0)

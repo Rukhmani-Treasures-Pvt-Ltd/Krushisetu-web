@@ -1,28 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpDown, ChevronDown, Grid3x3, IndianRupee, List, MapPin, Search, SlidersHorizontal, Star } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, Clock, Grid3x3, IndianRupee, List, Search, SlidersHorizontal } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import CropCard from '../components/CropCard.jsx'
 import Reveal from '../components/Reveal.jsx'
 import { categories } from '../data/categories.js'
-import { listings } from '../data/listings.js'
 import { listingTitle } from '../data/sellOptions.js'
-import { toCardListing, usePublishedListings } from '../lib/cropListings.js'
+import { useCategoryCounts, usePublicListings } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 
 // Farmers can list per Kg or Ton; compare prices per quintal.
-const perQuintal = (listing) => listing.pricePerQuintal ?? listing.price
+const perQuintal = (listing) => listing.pricePerQuintal
 
 const sortOptions = {
-  nearest: { icon: MapPin, compare: (a, b) => (a.distance ?? 1e9) - (b.distance ?? 1e9) },
+  newest: { icon: Clock, compare: (a, b) => b.source.createdAt.localeCompare(a.source.createdAt) },
   'price-low': { icon: IndianRupee, compare: (a, b) => perQuintal(a) - perQuintal(b) },
   'price-high': { icon: IndianRupee, compare: (a, b) => perQuintal(b) - perQuintal(a) },
-  rating: { icon: Star, compare: (a, b) => (b.seller.rating ?? 0) - (a.seller.rating ?? 0) },
 }
 
-const filterOptions = [
-  { key: 'verified', label: 'verifiedSellers' },
-  { key: 'delivery', label: 'deliveryAvailable' },
-]
+const filterOptions = [{ key: 'delivery', label: 'deliveryAvailable' }]
 
 const views = [
   { id: 'grid', label: 'gridView', icon: Grid3x3 },
@@ -33,7 +28,7 @@ const views = [
 function matchesQuery(listing, query, t) {
   const category = categories.find(({ id }) => id === listing.category)
   const { source } = listing
-  const translatedName = source && listingTitle(source, t.categories[source.category])
+  const translatedName = listingTitle(source, t.categories[source.category])
   const text = [listing.name, translatedName, listing.variety, listing.location, category?.label, t.exploreCategories[listing.category]]
     .join(' ')
     .toLowerCase()
@@ -45,24 +40,22 @@ function ExplorePage() {
   const text = t.explore
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState('grid')
-  const [sortId, setSortId] = useState('nearest')
+  const [sortId, setSortId] = useState('newest')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [filters, setFilters] = useState({})
   const searchRef = useRef(null)
-  const published = usePublishedListings()
+  const { cards, status, reload } = usePublicListings()
+  const counts = useCategoryCounts()
 
   const query = (params.get('q') ?? '').trim()
   const category = categories.find(({ id }) => id === params.get('category'))
   const SortIcon = sortOptions[sortId].icon
   const activeFilters = filterOptions.filter(({ key }) => filters[key]).length
 
-  const results = [...published.map(toCardListing), ...listings]
+  const results = cards
     .filter(
       (listing) =>
-        matchesQuery(listing, query, t) &&
-        (!category || listing.category === category.id) &&
-        (!filters.verified || listing.seller.verified) &&
-        (!filters.delivery || listing.delivery),
+        matchesQuery(listing, query, t) && (!category || listing.category === category.id) && (!filters.delivery || listing.delivery),
     )
     // Boosted listings stay on top whatever the sort; each group is sorted as chosen.
     .sort((a, b) => Number(Boolean(b.boosted)) - Number(Boolean(a.boosted)) || sortOptions[sortId].compare(a, b))
@@ -177,7 +170,7 @@ function ExplorePage() {
       <div className="mx-auto max-w-screen-2xl px-4 pt-6 pb-16">
         <h2 className="text-lg font-semibold tracking-tight text-foreground">{text.categories}</h2>
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {categories.map(({ id, count, icon: Icon, color }, i) => {
+          {categories.map(({ id, icon: Icon, color }, i) => {
             const selected = category?.id === id
             return (
               <button
@@ -192,7 +185,7 @@ function ExplorePage() {
                   <Icon className="size-6" aria-hidden="true" />
                 </span>
                 <span className="text-sm font-medium text-foreground">{t.exploreCategories[id]}</span>
-                <span className="mt-0.5 text-xs text-muted">{text.categoryCount(count.toLocaleString('en-IN'))}</span>
+                <span className="mt-0.5 text-xs text-muted">{text.categoryCount(counts[id].toLocaleString('en-IN'))}</span>
               </button>
             )
           })}
@@ -200,10 +193,20 @@ function ExplorePage() {
 
         <h2 className="mt-6 text-xl font-bold tracking-tight text-foreground">{category ? t.exploreCategories[category.id] : text.allListings}</h2>
         <p role="status" className="text-sm text-muted">
-          {text.results(results.length)}
+          {status === 'ready' ? text.results(results.length) : status === 'error' ? text.loadError : text.loading}
         </p>
 
-        {results.length > 0 ? (
+        {status === 'error' ? (
+          <button
+            type="button"
+            onClick={reload}
+            className="mt-4 rounded-2xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90"
+          >
+            {text.retry}
+          </button>
+        ) : status !== 'ready' ? null : cards.length === 0 ? (
+          <p className="py-16 text-center text-muted">{text.empty}</p>
+        ) : results.length > 0 ? (
           <div className={`mt-6 grid gap-6 ${view === 'grid' ? 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
             {results.map((listing, i) => (
               <Reveal key={listing.id} delay={(i % 4) * 80} className="h-full">

@@ -86,6 +86,28 @@ Codes are kept in Redis as hashes. SMS is not connected yet: `accounts.sms.Conso
 
 Run the tests with `python manage.py test accounts`.
 
+## Crop listings API (`listings` app)
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/listings/` | anyone | active listings, boosted first. `?q=`, `?category=` (Explore group such as `grains`, or a sell category), `?delivery=1`, `?sort=newest\|price-low\|price-high`, `?page=`, `?pageSize=` (max 100) |
+| `GET /api/listings/<id>/` | anyone | an active listing; the owner also sees their hidden, rejected or sold ones |
+| `POST /api/listings/<id>/view/` | anyone | counts a view (not the owner, not the same person again within 6 hours) |
+| `GET /api/listings/mine/` | farmer | own listings, every status except deleted |
+| `POST /api/listings/` | farmer | multipart: the sell form fields + `newPhotos` (1–5 files) |
+| `PATCH /api/listings/<id>/` | owner | multipart: any fields; photos with `newPhotos` + `photoOrder` (JSON list of existing photo ids and `"new"`) |
+| `DELETE /api/listings/<id>/` | owner | soft delete: hidden everywhere, kept for history |
+| `GET /api/listings/price-hint/` | farmer | `?category=&variety=&unit=` -> `{count, low, high, average}` per unit |
+| `POST /api/listings/<id>/boost/` | owner | `{plan: quick\|day\|weekend}`. Test mode: no payment yet |
+
+- The farmer's phone number is never in a listing response.
+- Photos must be JPEG, PNG or WebP, under 5 MB. The server re-saves each one as a JPEG of at most 1280 px, which also strips GPS data from the camera.
+- In development, Django serves the photos from `backend/media/` (gitignored). Production needs cloud storage or the web server to serve them.
+- New listings go live straight away. Staff can hide or reject them in Django admin (**Crop listings**). When a farmer edits a rejected listing, it goes live again.
+- Errors: `photo_count`, `photo_invalid`, `photo_too_large`, `listing_not_active`.
+
+Run the tests with `python manage.py test listings`.
+
 ## Layout
 
 ```
@@ -93,6 +115,8 @@ backend/
   config/      project settings, root URLs
   core/        health check
   accounts/    users, OTP sign-up / login, tokens (see above)
+  listings/    crop listings and their photos (see above)
+  media/       uploaded photos (development only, not committed)
   scripts/     setup-wsl-services.sh
   .env         local secrets (not committed)
 ```

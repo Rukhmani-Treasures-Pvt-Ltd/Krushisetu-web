@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import MyListingCard, { EmptyListings } from '../components/MyListingCard.jsx'
 import { card, DetailsForm, OptionList, PhotoPicker } from '../components/ProfileParts.jsx'
 import { signOut } from '../lib/account.js'
-import { usePublishedListings } from '../lib/cropListings.js'
+import { useMyListings } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { stateLabel } from '../lib/indianStates.js'
 import { siteLanguages, useLanguage } from '../lib/language.js'
@@ -21,7 +21,8 @@ function FarmerProfile({ account }) {
   const t = useT()
   const [editing, setEditing] = useState(false)
   const isFarmer = account.role === 'farmer'
-  const mine = usePublishedListings().filter((listing) => listing.ownerPhone === account.phone)
+  const { listings: mine } = useMyListings(isFarmer ? account : null)
+  const active = mine.filter((listing) => listing.status === 'active')
   const place = [account.village, account.taluka, account.district, stateLabel(t, account.state)].filter(Boolean).join(', ')
   const currentLanguage = useLanguage()
   const language = siteLanguages.find(({ id }) => id === currentLanguage)?.label
@@ -104,11 +105,11 @@ function FarmerProfile({ account }) {
           <div className="min-w-0 animate-fade-up space-y-8 [animation-delay:150ms]">
             <div className="grid grid-cols-2 gap-4">
               <div className={`${card} p-5`}>
-                <p className="text-3xl font-bold text-primary">{mine.length}</p>
-                <p className="mt-1 text-sm text-muted">{t.profile.activeListings(mine.length)}</p>
+                <p className="text-3xl font-bold text-primary">{active.length}</p>
+                <p className="mt-1 text-sm text-muted">{t.profile.activeListings(active.length)}</p>
               </div>
               <div className={`${card} p-5`}>
-                <p className="text-3xl font-bold text-foreground">{mine.reduce((sum, listing) => sum + (listing.views ?? 0), 0)}</p>
+                <p className="text-3xl font-bold text-foreground">{mine.reduce((sum, listing) => sum + listing.views, 0)}</p>
                 <p className="mt-1 text-sm text-muted">{t.profile.listingViews}</p>
               </div>
             </div>

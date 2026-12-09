@@ -1,12 +1,12 @@
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Link } from 'react-router'
-import MyListingCard, { EmptyListings } from '../../components/MyListingCard.jsx'
-import { usePublishedListings } from '../../lib/cropListings.js'
+import MyListingCard, { EmptyListings, ListingsStatus } from '../../components/MyListingCard.jsx'
+import { useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 
 function MyListingsPage({ account }) {
   const t = useT()
-  const mine = usePublishedListings().filter((listing) => listing.ownerPhone === account.phone)
+  const { listings: mine, status, reload } = useMyListings(account)
 
   return (
     <main className="min-h-[calc(100svh-4rem)] bg-[#f8faf8]">
@@ -31,7 +31,9 @@ function MyListingsPage({ account }) {
           )}
         </div>
 
-        {mine.length > 0 ? (
+        {mine.length === 0 && status !== 'ready' ? (
+          <ListingsStatus status={status} onRetry={reload} />
+        ) : mine.length > 0 ? (
           <div className="stagger grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {mine.map((listing) => (
               <MyListingCard key={listing.id} listing={listing} />

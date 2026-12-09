@@ -136,7 +136,7 @@ function CropCard({ listing, sponsored = false, row = false }) {
                   {t.card.call}
                 </a>
                 <a
-                  href={`https://wa.me/${contact.phone.replace(/D/g, '')}?text=${encodeURIComponent(t.buyer.dialog.whatsappText(name))}`}
+                  href={`https://wa.me/${contact.phone.replace(/\D/g, '')}?text=${encodeURIComponent(t.buyer.dialog.whatsappText(name))}`}
                   target="_blank"
                   rel="noreferrer"
                   aria-label={t.card.whatsappLabel(seller.name)}
