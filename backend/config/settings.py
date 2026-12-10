@@ -211,6 +211,9 @@ CONTACT_PACKS = {
     'standard': {'contacts': 20, 'price': 1599, 'popular': True},
     'premium': {'contacts': 30, 'price': 1999},
 }
+# How long an unlocked farmer number stays with the buyer. After that it is hidden and
+# seeing it again costs another credit. The website text also says 15 days (frontend/src/i18n/buyer.js).
+CONTACT_VISIBLE_DAYS = 15
 
 # Boost plans: hours each plan adds (free while PAYMENTS_TEST_MODE is on).
 BOOST_PLANS = {'quick': 15, 'day': 30, 'weekend': 72}

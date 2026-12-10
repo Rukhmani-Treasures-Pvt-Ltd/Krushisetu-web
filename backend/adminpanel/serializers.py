@@ -89,10 +89,12 @@ class AdminUnlockSerializer(serializers.ModelSerializer):
     category = serializers.CharField(source='crop_category')
     variety = serializers.CharField(source='crop_variety')
     createdAt = serializers.DateTimeField(source='created_at')
+    expiresAt = serializers.DateTimeField(source='expires_at')
+    visible = serializers.BooleanField(source='is_visible')
 
     class Meta:
         model = ContactUnlock
-        fields = ['id', 'buyer', 'farmer', 'listing', 'category', 'variety', 'createdAt']
+        fields = ['id', 'buyer', 'farmer', 'listing', 'category', 'variety', 'createdAt', 'expiresAt', 'visible']
         read_only_fields = fields
 
     def get_buyer(self, unlock):

@@ -62,8 +62,9 @@ class BuyPackView(APIView):
 
 
 class UnlockView(APIView):
-    """POST: get the farmer's number for an active listing. Costs 1 credit the first time;
-    after that, every listing by the same farmer shows the number for free."""
+    """POST: get the farmer's number for an active listing. Costs 1 credit; for the next
+    CONTACT_VISIBLE_DAYS every listing by the same farmer shows the number for free. After
+    that the number is hidden and unlocking it again costs another credit."""
 
     permission_classes = [IsBuyer]
     throttle_classes = [ScopedRateThrottle]
@@ -76,7 +77,7 @@ class UnlockView(APIView):
 
         with transaction.atomic():
             buyer = locked_user(request.user.pk)  # one unlock at a time per buyer
-            unlock = ContactUnlock.objects.filter(buyer=buyer, farmer_id=listing.owner_id).first()
+            unlock = ContactUnlock.objects.visible().filter(buyer=buyer, farmer_id=listing.owner_id).first()
             charged = unlock is None
             credits = buyer.contact_credits
             if charged:
@@ -93,12 +94,12 @@ class UnlockView(APIView):
 
 
 class ContactsView(APIView):
-    """GET: the buyer's unlocked farmer numbers, newest first."""
+    """GET: the buyer's farmer numbers that are still visible, newest first."""
 
     permission_classes = [IsBuyer]
 
     def get(self, request):
-        unlocks = ContactUnlock.objects.filter(buyer=request.user)
+        unlocks = ContactUnlock.objects.visible().filter(buyer=request.user)
         return Response(ContactSerializer(unlocks, many=True).data)
 
 

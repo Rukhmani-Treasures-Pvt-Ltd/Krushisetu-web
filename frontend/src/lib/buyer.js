@@ -91,15 +91,23 @@ export function useContacts(account) {
   return { contacts: contacts.items, status: contacts.status, reload: () => loadContacts(ownerId) }
 }
 
-// One unlock covers every listing by the same farmer.
-export const findContact = (contacts, listing) => contacts.find((contact) => contact.farmerId === listing.source.ownerId) ?? null
+// An unlocked number stays with the buyer for 15 days (CONTACT_VISIBLE_DAYS on the server),
+// then it is hidden and unlocking it again costs another credit.
+export const isVisible = (contact, now = Date.now()) => new Date(contact.expiresAt).getTime() > now
+export const visibleContacts = (contacts) => contacts.filter((contact) => isVisible(contact))
+export const daysLeft = (contact) => Math.max(1, Math.ceil((new Date(contact.expiresAt).getTime() - Date.now()) / 86400000))
 
-// Spends 1 credit (the first time for this farmer) and returns the contact. Throws ApiError ('no_credits').
+// One unlock covers every listing by the same farmer, while it is visible.
+export const findContact = (contacts, listing) =>
+  contacts.find((contact) => contact.farmerId === listing.source.ownerId && isVisible(contact)) ?? null
+
+// Spends 1 credit (unless this farmer's number is still visible) and returns the contact. Throws ApiError ('no_credits').
 export async function unlockContact(listing) {
   const { contact, credits } = await api(`/listings/${listing.id}/unlock/`, { method: 'POST' })
   updateAccount({ contactCredits: credits })
-  const items = state.contacts.items
-  if (!items.some(({ id }) => id === contact.id)) update({ contacts: { ...state.contacts, items: [contact, ...items] } })
+  // An expired unlock of the same farmer is replaced by the new one.
+  const others = state.contacts.items.filter(({ id, farmerId }) => id !== contact.id && farmerId !== contact.farmerId)
+  update({ contacts: { ...state.contacts, items: [contact, ...others] } })
   return contact
 }
 

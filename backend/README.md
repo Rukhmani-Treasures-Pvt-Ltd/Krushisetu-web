@@ -115,14 +115,14 @@ Run the tests with `python manage.py test listings`.
 |---|---|---|
 | `GET /api/buyer/packs/` | anyone | contact packs and prices (`CONTACT_PACKS` in settings), plus `testMode` |
 | `POST /api/buyer/packs/<id>/buy/` | buyer | adds the pack's credits. Only while `PAYMENTS_TEST_MODE` is on |
-| `POST /api/listings/<id>/unlock/` | buyer | the farmer's number. Costs 1 credit the first time; after that, all that farmer's listings are free. `402 no_credits` when the balance is 0 |
-| `GET /api/buyer/contacts/` | buyer | unlocked numbers, kept even if the listing or farmer is removed |
+| `POST /api/listings/<id>/unlock/` | buyer | the farmer's number. Costs 1 credit; for the next 15 days (`CONTACT_VISIBLE_DAYS`) all that farmer's listings are free. After that the number is hidden and unlocking again costs another credit. `402 no_credits` when the balance is 0 |
+| `GET /api/buyer/contacts/` | buyer | numbers unlocked in the last 15 days (each has `expiresAt`), kept even if the listing or farmer is removed |
 | `GET /api/buyer/saved/` | signed in | `{ids, listings}`: saved ids, newest first, and the saved listings that are still active |
 | `PUT` / `DELETE /api/buyer/saved/<listingId>/` | signed in | save / unsave |
 
 - **Credit balance:** stored as `User.contact_credits` and changed only through `buyers/credits.py`. Each change locks the buyer's row and writes a **Credit history** entry.
 - **Admin:** a Super Admin changes credits on the buyer's page in the admin panel (**Adjust Credits**), or in Django admin under **Buyers → Credit history → Add**, with a reason.
-- **Phone numbers:** a farmer's number is only ever sent to a buyer who unlocked it. The farmer's own listings include `contacts`, the number of buyers who got the number from that listing.
+- **Phone numbers:** a farmer's number is only ever sent to a buyer who unlocked it, and only for 15 days after the unlock. Expired unlocks are kept for the admin panel's connection history. The farmer's own listings include `contacts`, the number of buyers who got the number from that listing.
 - **Production:** set `PAYMENTS_TEST_MODE=False`. Pack purchases and boosts are then refused until module 4 (payments) is connected.
 
 Run the tests with `python manage.py test buyers`.

@@ -2,14 +2,15 @@ import { CalendarDays, Handshake, Store, Tractor } from 'lucide-react'
 import { dateTime, fmt, inRange } from '../../lib/format.js'
 import { categoryLabel, categoryOptions } from '../../lib/live.js'
 import { useRows } from '../../lib/server.js'
-import { ListingCell, MoreNote, UserCell } from '../../ui/Live.jsx'
+import { ListingCell, MoreNote, UnlockExpiry, UserCell } from '../../ui/Live.jsx'
 import { tableEmpty } from '../../ui/tableEmpty.jsx'
 import { ListPage } from '../../ui/ListPage.jsx'
 import { StatCard, StatGrid } from '../../ui/StatCard.jsx'
 
 const crop = (u) => `${u.variety} (${categoryLabel(u.category)})`
 
-// Every time a buyer unlocked a farmer's number (one per buyer and farmer).
+// Every time a buyer unlocked a farmer's number. The number stays visible to the buyer for 15 days;
+// after that a new unlock (and credit) is needed, which shows as a new row.
 export default function ConnectionsList() {
   const result = useRows('/admin/unlocks/')
   const { rows } = result
@@ -18,7 +19,7 @@ export default function ConnectionsList() {
   return (
     <ListPage
       title="Connections"
-      subtitle="Each row is a buyer who unlocked a farmer's phone number."
+      subtitle="Each row is a buyer who unlocked a farmer's phone number. The number stays visible to the buyer for 15 days."
       crumbs={[['Dashboard', '/admin'], ['Connections']]}
       noun="connections"
       exportName="connections"
@@ -28,9 +29,10 @@ export default function ConnectionsList() {
       empty={tableEmpty(result, 'connections')}
       before={<MoreNote more={result.more} />}
       stats={
-        <StatGrid>
+        <StatGrid className="sm:grid-cols-2 lg:grid-cols-5">
           <StatCard label="Total Connections" value={fmt(rows.length)} icon={Handshake} tone="violet" />
           <StatCard label="Last 7 Days" value={fmt(rows.filter((u) => inRange(u.createdAt, '7d')).length)} icon={CalendarDays} tone="teal" to="?range=7d&filters=1" />
+          <StatCard label="Numbers Still Visible" value={fmt(rows.filter((u) => u.visible).length)} icon={Handshake} tone="green" />
           <StatCard label="Buyers Connecting" value={fmt(distinct('buyer'))} icon={Store} tone="blue" />
           <StatCard label="Farmers Contacted" value={fmt(distinct('farmer'))} icon={Tractor} />
         </StatGrid>
@@ -46,6 +48,7 @@ export default function ConnectionsList() {
         { label: 'Farmer mobile', value: (u) => u.farmer?.phone },
         { label: 'Crop', value: crop },
         { label: 'Listing', value: (u) => (u.listing ? `#${u.listing.id}` : '') },
+        { label: 'Visible until', value: (u) => dateTime(u.expiresAt) },
       ]}
       columns={[
         { key: 'buyer', label: 'Buyer', render: (u) => <UserCell user={u.buyer} />, sort: (u) => u.buyer?.name ?? '' },
@@ -55,6 +58,7 @@ export default function ConnectionsList() {
           render: (u) => (u.listing ? <ListingCell listing={{ ...u.listing, category: u.category }} /> : <span className="text-gray-500">{crop(u)} (removed)</span>),
         },
         { key: 'createdAt', label: 'Unlocked On', render: (u) => dateTime(u.createdAt), sort: (u) => u.createdAt },
+        { key: 'expiresAt', label: 'Number Visible', render: (u) => <UnlockExpiry unlock={u} />, sort: (u) => u.expiresAt },
       ]}
     />
   )

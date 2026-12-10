@@ -12,7 +12,7 @@ import { Avatar, Button, Card, Empty, InfoList, PageHeader } from '../../ui/basi
 import { Pill, StatusBadge } from '../../ui/Badge.jsx'
 import { DataTable } from '../../ui/DataTable.jsx'
 import { Field, Input, Select } from '../../ui/Form.jsx'
-import { ListingCell, LoadError, Loading, Notice, UserCell } from '../../ui/Live.jsx'
+import { ListingCell, LoadError, Loading, Notice, UnlockExpiry, UserCell } from '../../ui/Live.jsx'
 import { Modal } from '../../ui/Overlay.jsx'
 import { StatCard, StatGrid } from '../../ui/StatCard.jsx'
 import { creditColumns } from '../../ui/creditColumns.jsx'
@@ -93,6 +93,7 @@ const unlockColumns = (who) => [
     render: (u) => (u.listing ? <ListingCell listing={{ ...u.listing, category: u.category }} /> : `${u.variety} (${categoryLabel(u.category)})`),
   },
   { key: 'createdAt', label: 'Unlocked On', render: (u) => dateTime(u.createdAt), sort: (u) => u.createdAt },
+  { key: 'expiresAt', label: 'Number Visible', render: (u) => <UnlockExpiry unlock={u} />, sort: (u) => u.expiresAt },
 ]
 
 export default function PersonDetail({ role }) {

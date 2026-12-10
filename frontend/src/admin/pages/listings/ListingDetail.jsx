@@ -8,7 +8,7 @@ import {
 import { useServer } from '../../lib/server.js'
 import { Button, Card, Empty, InfoList, PageHeader } from '../../ui/basics.jsx'
 import { StatusBadge } from '../../ui/Badge.jsx'
-import { LoadError, Loading, Notice, UserCell } from '../../ui/Live.jsx'
+import { LoadError, Loading, Notice, UnlockExpiry, UserCell } from '../../ui/Live.jsx'
 import { StatCard, StatGrid } from '../../ui/StatCard.jsx'
 import { Timeline } from '../../ui/Timeline.jsx'
 
@@ -147,13 +147,17 @@ export default function ListingDetail() {
               </div>
             )}
           </Card>
-          <Card title="Buyers Who Got the Number Here" subtitle="One unlock covers all of a farmer's listings">
+          <Card title="Buyers Who Got the Number Here" subtitle="One unlock covers all of a farmer's listings for 15 days">
             {unlocks.length ? (
               <ul className="divide-y divide-gray-100">
                 {unlocks.map((u) => (
                   <li key={u.id} className="flex items-center justify-between gap-3 py-2.5">
                     <UserCell user={u.buyer} />
-                    <span className="text-xs text-gray-500">{date(u.createdAt)}</span>
+                    <span className="text-right text-xs text-gray-500">
+                      {date(u.createdAt)}
+                      <br />
+                      <UnlockExpiry unlock={u} />
+                    </span>
                   </li>
                 ))}
               </ul>

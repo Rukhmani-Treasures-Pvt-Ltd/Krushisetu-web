@@ -1,6 +1,9 @@
 """Buyer data: contact credits, unlocked farmer numbers and saved listings."""
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class CreditEntry(models.Model):
@@ -33,8 +36,20 @@ class CreditEntry(models.Model):
         return f'{self.change:+d} for {self.buyer} ({self.get_reason_display()})'
 
 
+def contact_expiry():
+    return timezone.now() + timedelta(days=settings.CONTACT_VISIBLE_DAYS)
+
+
+class ContactUnlockQuerySet(models.QuerySet):
+    def visible(self):
+        """Unlocks whose number the buyer can still see."""
+        return self.filter(expires_at__gt=timezone.now())
+
+
 class ContactUnlock(models.Model):
-    """A buyer got a farmer's number. One per buyer and farmer: it covers all that farmer's listings.
+    """A buyer got a farmer's number. It covers all that farmer's listings and stays visible for
+    CONTACT_VISIBLE_DAYS; after that the buyer has to unlock it again (a new row, so every paid
+    unlock is kept). At most one visible unlock per buyer and farmer (checked in UnlockView).
 
     The farmer's name, number and crop are copied, so the contact stays even if the listing
     or the account is removed later.
@@ -48,13 +63,20 @@ class ContactUnlock(models.Model):
     crop_category = models.CharField(max_length=20)
     crop_variety = models.CharField(max_length=60)
     created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(default=contact_expiry, help_text='The number is hidden from the buyer after this.')
+
+    objects = ContactUnlockQuerySet.as_manager()
 
     class Meta:
         ordering = ['-created_at']
-        constraints = [models.UniqueConstraint(fields=['buyer', 'farmer'], name='one_unlock_per_buyer_and_farmer')]
+        indexes = [models.Index(fields=['buyer', 'expires_at'], name='unlock_buyer_expiry')]
 
     def __str__(self):
         return f'{self.buyer} unlocked {self.farmer_name}'
+
+    @property
+    def is_visible(self):
+        return self.expires_at > timezone.now()
 
 
 class SavedListing(models.Model):

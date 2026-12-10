@@ -53,7 +53,7 @@ def with_details(queryset):
     return (
         queryset.select_related('owner')
         .prefetch_related(Prefetch('photos', queryset=ListingPhoto.objects.order_by('position', 'id')))
-        .annotate(contact_count=Count('unlocks', distinct=True))
+        .annotate(contact_count=Count('unlocks__buyer', distinct=True))
     )
 
 

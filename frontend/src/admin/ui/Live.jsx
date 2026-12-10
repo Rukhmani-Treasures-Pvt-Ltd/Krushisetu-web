@@ -1,5 +1,6 @@
 import { AlertTriangle, Loader2, Sprout } from 'lucide-react'
 import { Link } from 'react-router'
+import { date } from '../lib/format.js'
 import { categoryLabel, listingPath, userPath } from '../lib/live.js'
 import { problem } from '../lib/server.js'
 import { Avatar, Button, Empty } from './basics.jsx'
@@ -58,6 +59,15 @@ export function UserCell({ user, sub }) {
         <span className="block text-xs text-gray-500">{sub ?? user.phone}</span>
       </span>
     </span>
+  )
+}
+
+// Whether the buyer can still see the farmer's number (unlocks last 15 days).
+export function UnlockExpiry({ unlock }) {
+  return unlock.visible ? (
+    <span className="whitespace-nowrap text-green-700">Until {date(unlock.expiresAt)}</span>
+  ) : (
+    <span className="whitespace-nowrap text-gray-500">Expired {date(unlock.expiresAt)}</span>
   )
 }
 

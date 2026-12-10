@@ -155,7 +155,7 @@ function ContactBox({ t, listing, title }) {
         </div>
         <p className="mt-2 flex items-center gap-1.5 text-xs text-primary">
           <BadgeCheck className="size-3.5" aria-hidden="true" />
-          {text.saved}
+          {text.savedUntil(new Date(contact.expiresAt).toLocaleDateString(t.locale, { day: 'numeric', month: 'short' }))}
         </p>
       </div>
     )

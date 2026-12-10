@@ -1,3 +1,4 @@
+from copy import copy
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -280,4 +281,16 @@ class AdminApiTests(APITestCase):
         self.assertEqual((feed[0]['actor'], feed[0]['action'], feed[0]['targetId']), ('Sunil Staff', 'listing_status', self.listing.pk))
         self.assertTrue(CreditEntry.objects.count() == 0)   
 
-    
+    def test_listing_status(self):
+        self.login(self.boss)
+        self.client.post(self.url('listing-status'), {'ids': [self.listing.pk], 'status': 'inactive'}, format='json')
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, 'inactive')
+        self.assertEqual()
+        self.listing_2 = copy(self.listing)
+        self.listing_2.id = self.listing.pk+1000
+        self.listing_2.save()
+        response = self.client.post(self.url("listing-status"),{'ids': [self.listing_2.pk], 'status': 'inactive'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.listing_2.refresh_from_db()
+        self.assertEqual(self.listing_2.status, 'inactive')

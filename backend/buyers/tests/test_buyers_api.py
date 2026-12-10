@@ -1,11 +1,13 @@
 import shutil
 import tempfile
+from datetime import timedelta
 from io import BytesIO
 
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -116,6 +118,33 @@ class BuyerApiTests(TestCase):
         self.assertEqual(self.buyer.contact_credits, 0)
         self.assertEqual(ContactUnlock.objects.count(), 1)
         self.assertEqual(list(CreditEntry.objects.values_list('change', flat=True)), [-1, 1])
+
+    def test_number_is_hidden_after_15_days_and_costs_a_credit_again(self):
+        self.login(self.buyer)
+        self.buy('standard')
+        unlocked = self.unlock(self.onion).data
+        self.assertEqual(unlocked['credits'], 19)
+        expires = ContactUnlock.objects.get().expires_at
+        self.assertEqual(round((expires - ContactUnlock.objects.get().created_at).total_seconds()), 15 * 24 * 3600)
+        self.assertIn('expiresAt', unlocked['contact'])
+
+        # Day 14: still visible and free.
+        ContactUnlock.objects.update(expires_at=timezone.now() + timedelta(days=1))
+        self.assertEqual(len(self.client.get(reverse('buyers:contacts')).data), 1)
+        self.assertFalse(self.unlock(self.tomato).data['charged'])
+
+        # Day 15 passed: gone from the contacts, and unlocking again costs a credit.
+        ContactUnlock.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.client.get(reverse('buyers:contacts')).data, [])
+        again = self.unlock(self.onion).data
+        self.assertEqual((again['charged'], again['credits']), (True, 18))
+        self.assertEqual([c['id'] for c in self.client.get(reverse('buyers:contacts')).data], [again['contact']['id']])
+        self.assertEqual(ContactUnlock.objects.count(), 2)  # the old unlock is kept as history
+
+        # The farmer still counts one buyer, not two unlocks.
+        self.login(self.farmer)
+        mine = {item['variety']: item['contacts'] for item in self.client.get(reverse('listings:mine')).data}
+        self.assertEqual(mine['Nashik Red Onion'], 1)
 
     def test_inactive_listing_cannot_be_unlocked(self):
         self.login(self.buyer)

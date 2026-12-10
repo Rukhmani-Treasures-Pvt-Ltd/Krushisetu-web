@@ -58,10 +58,10 @@ class CreditEntryAdmin(admin.ModelAdmin):
 
 @admin.register(ContactUnlock)
 class ContactUnlockAdmin(admin.ModelAdmin):
-    list_display = ['created_at', 'buyer', 'farmer_name', 'phone', 'crop_variety', 'listing']
+    list_display = ['created_at', 'expires_at', 'buyer', 'farmer_name', 'phone', 'crop_variety', 'listing']
     search_fields = ['buyer__phone', 'buyer__name', 'farmer_name', 'phone']
     list_select_related = ['buyer', 'listing']
-    readonly_fields = ['buyer', 'farmer', 'listing', 'farmer_name', 'phone', 'crop_category', 'crop_variety', 'created_at']
+    readonly_fields = ['buyer', 'farmer', 'listing', 'farmer_name', 'phone', 'crop_category', 'crop_variety', 'created_at', 'expires_at']
 
     def has_add_permission(self, request):
         return False

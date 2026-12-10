@@ -2,17 +2,20 @@ import { ArrowLeft, MessageCircle, Phone, PhoneOff, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { useListingLink } from '../../lib/listingLink.js'
 import { listingTitle } from '../../data/sellOptions.js'
-import { contactCredits, useContacts } from '../../lib/buyer.js'
+import { contactCredits, daysLeft, useContacts, visibleContacts } from '../../lib/buyer.js'
 import { useListingsById } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 import { formatPhone } from '../../lib/phone.js'
 
-// Farmer numbers the buyer has unlocked. Numbers stay here even if the listing is removed.
+// Farmer numbers the buyer has unlocked in the last 15 days. Numbers stay here even if the
+// listing is removed; after 15 days they disappear (the server stops sending them).
 function ContactsPage({ account }) {
   const t = useT()
   const text = t.buyer.contactsPage
   const open = useListingLink()
-  const { contacts, status, reload } = useContacts(account)
+  const all = useContacts(account)
+  const { status, reload } = all
+  const contacts = visibleContacts(all.contacts)
   const find = useListingsById(contacts.filter(({ listingId }) => listingId).map(({ listingId }) => String(listingId)))
   const credits = contactCredits(account)
 
@@ -27,6 +30,7 @@ function ContactsPage({ account }) {
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground">{t.buyer.myContacts}</h1>
             <p className="mt-1 text-muted">{text.count(contacts.length)}</p>
+            <p className="mt-1 max-w-md text-sm text-muted">{text.note}</p>
           </div>
           <Link
             to="/plans"
@@ -92,6 +96,9 @@ function ContactsPage({ account }) {
                       )}
                       {' · '}
                       {text.unlocked(new Date(contact.unlockedAt).toLocaleDateString(t.locale, { day: 'numeric', month: 'short' }))}
+                    </p>
+                    <p className="text-xs font-medium text-amber-700">
+                      {text.until(new Date(contact.expiresAt).toLocaleDateString(t.locale, { day: 'numeric', month: 'short' }), daysLeft(contact))}
                     </p>
                   </div>
                   <div className="flex w-full gap-2 sm:w-auto">
