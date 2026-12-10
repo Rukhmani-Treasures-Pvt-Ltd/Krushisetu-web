@@ -1,4 +1,4 @@
-// Admin changes to buyer requirements (sample data; crop listings use lib/live.js).
+// Admin changes to buyer requirements (crop listings use lib/live.js).
 import { confirmAction } from './confirm.js'
 import { removeRecord, updateMany, updateRecord } from './db.js'
 import { toast } from './toast.js'

@@ -6,17 +6,18 @@ import { syncAdmin, useAdmin } from './lib/session.js'
 import { LinkButton } from './ui/basics.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
-import AnalyticsPage from './pages/analytics/AnalyticsPage.jsx'
 import ListingDetail from './pages/listings/ListingDetail.jsx'
 import ListingsList from './pages/listings/ListingsList.jsx'
 import PeopleList from './pages/people/PeopleList.jsx'
 import PersonDetail from './pages/people/PersonDetail.jsx'
-import RequirementDetail from './pages/requirements/RequirementDetail.jsx'
-import RequirementForm from './pages/requirements/RequirementForm.jsx'
-import RequirementsList from './pages/requirements/RequirementsList.jsx'
 import ConnectionsList from './pages/connections/ConnectionsList.jsx'
 import PlansList from './pages/plans/PlansList.jsx'
 import TransactionsList from './pages/transactions/TransactionsList.jsx'
+import StaffPage from './pages/staff/StaffPage.jsx'
+import AnalyticsPage from './pages/analytics/AnalyticsPage.jsx'
+import RequirementDetail from './pages/requirements/RequirementDetail.jsx'
+import RequirementForm from './pages/requirements/RequirementForm.jsx'
+import RequirementsList from './pages/requirements/RequirementsList.jsx'
 import CustomReport from './pages/reports/CustomReport.jsx'
 import ReportPage from './pages/reports/ReportPage.jsx'
 import ReportsOverview from './pages/reports/ReportsOverview.jsx'
@@ -24,7 +25,6 @@ import ContentEditor from './pages/content/ContentEditor.jsx'
 import ContentList from './pages/content/ContentList.jsx'
 import ContentOverview from './pages/content/ContentOverview.jsx'
 import NotificationsPage from './pages/NotificationsPage.jsx'
-import StaffPage from './pages/staff/StaffPage.jsx'
 import SupportList from './pages/support/SupportList.jsx'
 import TicketDetail from './pages/support/TicketDetail.jsx'
 
@@ -52,9 +52,9 @@ function NotFound() {
   )
 }
 
-// Dashboard, farmers, buyers, listings, connections, transactions, plans and staff run on the
-// live database (Django /api/admin/). Requirements, analytics, reports, notifications, content
-// and support still use the sample data in this browser (lib/db.js) until their APIs exist.
+// Dashboard, farmers, buyers, listings, connections, transactions, plans and staff read the live
+// database (Django /api/admin/). Requirements, analytics, reports, notifications, content and
+// support are ready but not connected yet: they use an empty local store (lib/db.js).
 export default function AdminApp() {
   const ready = useDbReady()
   if (!ready)
@@ -82,7 +82,7 @@ export default function AdminApp() {
         <Route path="plans" element={<PlansList />} />
         <Route path="staff" element={<StaffPage />} />
 
-        {/* Sample data */}
+        {/* Not connected to the server yet */}
         <Route path="requirements" element={<RequirementsList />} />
         <Route path="requirements/new" element={<RequirementForm key="new" />} />
         <Route path="requirements/analytics" element={<AnalyticsPage section="requirements" crumbs={[['Dashboard', '/admin'], ['Buyer Requirements', '/admin/requirements'], ['Analytics']]} />} />

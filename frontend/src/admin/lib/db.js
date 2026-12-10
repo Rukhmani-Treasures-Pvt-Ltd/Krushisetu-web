@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { seed } from './seed.js'
 
-// The admin panel's sample database. It is kept in this browser's IndexedDB (not
-// localStorage, which the main site needs for listing photos), so edits, approvals and
-// new records survive a reload. The Django API replaces all of this later.
+// Local store for the admin sections not yet connected to the server (requirements, analytics,
+// reports, notifications, content, support). It starts empty and is kept in this browser's
+// IndexedDB, so records added there survive a reload. The Django API replaces it later.
 const NAME = 'krushisetu-admin'
-const VERSION = 2
+const VERSION = 3 // 3: the old sample records are dropped; every section starts empty
 const listeners = new Set()
 
 let connection
@@ -55,7 +55,7 @@ function subscribe(listener) {
   return () => listeners.delete(listener)
 }
 
-// Loads the saved database once (or builds the sample the first time).
+// Loads the saved data once (or starts empty the first time).
 const loading = read()
   .catch(() => null)
   .then((saved) => {

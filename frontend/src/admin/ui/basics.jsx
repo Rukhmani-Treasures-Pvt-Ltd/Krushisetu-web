@@ -1,7 +1,6 @@
 import { ChevronRight, Inbox } from 'lucide-react'
 import { Link } from 'react-router'
-import { initials } from '../lib/format.js'
-import { hash } from '../lib/random.js'
+import { hash, initials } from '../lib/format.js'
 import { buttonClass } from './styles.js'
 
 export function Button({ variant, size, icon: Icon, className = '', children, type = 'button', ...props }) {

@@ -61,25 +61,6 @@ export const purchaseVolumes = ['Below 100 Ton', '100 - 500 Ton', '500 - 1,000 T
 export const languages = ['Marathi', 'Hindi', 'English']
 export const sources = { android: 'Android App', web: 'Web', ios: 'iOS App', admin: 'Added by Admin' }
 
-export const firstNames = {
-  male: ['Ramesh', 'Suresh', 'Mahesh', 'Ganesh', 'Anil', 'Sunil', 'Vijay', 'Sanjay', 'Prakash', 'Dnyaneshwar', 'Balasaheb', 'Rohan', 'Kiran', 'Amit', 'Sachin', 'Nitin', 'Dattatray', 'Shivaji', 'Tukaram', 'Vitthal', 'Arjun', 'Pandurang', 'Rahul', 'Yogesh', 'Santosh'],
-  female: ['Sunita', 'Lata', 'Meera', 'Priya', 'Sneha', 'Kavita', 'Asha', 'Savita', 'Neha', 'Pooja', 'Rekha', 'Manisha', 'Vaishali', 'Sangita', 'Jyoti'],
-}
-export const surnames = ['Patil', 'Jadhav', 'Pawar', 'Shinde', 'Kale', 'More', 'Deshmukh', 'Kamble', 'Gaikwad', 'Bhosale', 'Chavan', 'Mali', 'Kulkarni', 'Shah', 'Bhatia', 'Desai', 'Wagh', 'Thorat', 'Salunkhe', 'Sawant', 'Kadam', 'Mane', 'Nikam', 'Kshirsagar']
-
-export const companyWords = {
-  first: ['FreshMart', 'AgroSupply', 'Green', 'Retail', 'FoodChain', 'Kisan', 'Sahyadri', 'Krishna', 'Deccan', 'Godavari', 'Shree', 'Annapurna', 'Bharat', 'Western'],
-  second: ['Traders', 'Ltd', 'Foods', 'Mart', 'India', 'Agro Exports', 'Fresh', 'Produce Co.', 'Wholesale', 'Agri Hub'],
-}
-
-export const planSeed = [
-  { id: 'free', name: 'Free Plan', userType: 'both', months: 1, price: 0, status: 'active', popular: false, benefits: ['List up to 3 crops', 'View buyer requirements', 'Basic support'] },
-  { id: 'basic', name: 'Basic Plan', userType: 'farmer', months: 3, price: 499, status: 'active', popular: false, benefits: ['List up to 10 crops', 'View buyer requirements', 'Basic connections'] },
-  { id: 'standard', name: 'Standard Plan', userType: 'both', months: 6, price: 999, status: 'active', popular: true, benefits: ['List up to 50 crops', 'Direct buyer connections', 'Priority in listings', 'View contact details'] },
-  { id: 'premium', name: 'Premium Plan', userType: 'both', months: 12, price: 1999, status: 'active', popular: false, benefits: ['Unlimited crop listings', 'Priority support', 'Verified badge', 'Advanced analytics'] },
-  { id: 'custom', name: 'Custom (Enterprise)', userType: 'buyer', months: 12, price: 0, status: 'inactive', popular: false, benefits: ['Dedicated account manager', 'Custom contract'] },
-]
-
 export const paymentMethods = ['UPI', 'Card', 'Net Banking', 'Wallet', 'Bank Transfer']
 export const failureReasons = ['Payment declined', 'Insufficient balance', 'Bank timeout', 'UPI failed', 'User cancelled']
 export const refundReasons = ['Plan not required', 'Duplicate payment', 'Wrong plan selected', 'Service not used', 'Other']

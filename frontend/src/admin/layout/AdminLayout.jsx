@@ -8,7 +8,7 @@ import { listingStatusLabels, roleLabel } from '../lib/live.js'
 import { useServer } from '../lib/server.js'
 import { adminLogOut, adminRoleLabel, useAdmin } from '../lib/session.js'
 import { ConfirmHost, Menu, Toaster } from '../ui/Overlay.jsx'
-import { nav, samplePaths } from './nav.js'
+import { localPaths, nav } from './nav.js'
 
 const matchesBase = (pathname, base) => [base].flat().some((b) => pathname === b || pathname.startsWith(`${b}/`))
 
@@ -49,7 +49,6 @@ function Sidebar({ onNavigate, badges }) {
             <NavLink key={group.label} to={group.to} end onClick={onNavigate} className={({ isActive }) => itemClass(isActive)}>
               <Icon className="size-[18px] shrink-0" aria-hidden="true" />
               <span className="flex-1 truncate">{group.label}</span>
-              {group.sample && <SampleTag />}
               {badge > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">{badge}</span>}
             </NavLink>
           )
@@ -62,7 +61,6 @@ function Sidebar({ onNavigate, badges }) {
             <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setOpen(expanded ? null : group.label)} className={itemClass(active && !expanded)}>
               <Icon className="size-[18px] shrink-0" aria-hidden="true" />
               <span className="flex-1 truncate text-left">{group.label}</span>
-              {group.sample && <SampleTag />}
               <ChevronDown className={`size-4 shrink-0 transition ${expanded ? 'rotate-180' : '-rotate-90'}`} aria-hidden="true" />
             </button>
             {expanded && (
@@ -92,10 +90,6 @@ function Sidebar({ onNavigate, badges }) {
       })}
     </nav>
   )
-}
-
-function SampleTag() {
-  return <span className="rounded bg-white/15 px-1.5 py-px text-[10px] font-semibold tracking-wide text-green-100/90 uppercase">Sample</span>
 }
 
 // Farmers, buyers and listings from the live database (GET /admin/search/?q=).
@@ -254,12 +248,11 @@ export default function AdminLayout() {
     notifications: db.notifications.filter((n) => !n.read).length,
     tickets: db.tickets.filter((t) => t.status === 'open' || t.status === 'in_progress').length,
   }
+  const local = localPaths.some((base) => matchesBase(pathname, base))
 
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
-
-  const sample = samplePaths.some((base) => matchesBase(pathname, base))
 
   return (
     <div className="min-h-svh bg-[#f4f7f4] font-body text-gray-900">
@@ -330,11 +323,12 @@ export default function AdminLayout() {
           </div>
         </header>
         <main id="admin-main" className="min-w-0 flex-1 px-4 py-6 md:px-6">
-          {sample && (
-            <p className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          {local && (
+            <p className="mb-4 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm text-blue-900">
               <Database className="size-4 shrink-0" aria-hidden="true" />
               <span>
-                <strong>Sample data.</strong> This section is not connected to the live database yet, so its numbers and records are examples.
+                <strong>Not connected to the server yet.</strong> This section is ready but empty. Anything added here is saved only in this browser until its server
+                API is built.
               </span>
             </p>
           )}

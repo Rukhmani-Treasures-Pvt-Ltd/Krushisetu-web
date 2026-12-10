@@ -1,6 +1,5 @@
 // Values worked out from the stored records: statuses, histories, counts per day.
 import { DAY, startOfDay } from './format.js'
-import { createRandom, hash } from './random.js'
 import { cropById } from './reference.js'
 
 export const cropName = (id) => cropById[id]?.name ?? id
@@ -18,27 +17,9 @@ export function personLink(user) {
   return `/admin/${user.role === 'buyer' ? 'buyers' : 'farmers'}/${user.id}`
 }
 
-// Recent sign-ins, worked out from the account (the API will store real ones).
+// Recent sign-ins stored on the account, newest first (empty until the server sends them).
 export function loginHistory(user, count = 10) {
-  const r = createRandom(hash(user.id))
-  const ips = { android: '27.34', web: '106.78', ios: '49.36' }
-  const out = []
-  let t = new Date(user.lastLogin).getTime()
-  const joined = new Date(user.joinedAt).getTime()
-  for (let i = 0; i < count && t >= joined; i++) {
-    const device = i === 0 && user.source !== 'admin' ? user.source : r.weighted([['android', 6], ['web', 3], ['ios', 1]])
-    out.push({
-      id: `${user.id}-login-${i}`,
-      at: new Date(t).toISOString(),
-      device: device === 'web' ? 'Web' : device === 'ios' ? 'iPhone' : 'Android App',
-      app: device === 'web' ? r.pick(['Chrome', 'Chrome', 'Edge', 'Safari']) : `1.0.${r.int(9, 12)}`,
-      ip: `${ips[device] ?? '27.34'}.${r.int(10, 250)}.${r.int(10, 250)}`,
-      location: `${user.district}, MH`,
-      status: r.chance(0.93) ? 'success' : 'failed',
-    })
-    t -= r.int(6, 90) * 3600000
-  }
-  return out
+  return [...(user.logins ?? [])].sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, count)
 }
 
 // Everything a farmer or buyer did, newest first.
@@ -47,7 +28,7 @@ export function activityFor(db, user) {
   for (const login of loginHistory(user, 6)) {
     if (login.status === 'success') events.push({ at: login.at, kind: 'login', title: 'Login', text: `Logged in from ${login.device} (IP: ${login.ip})` })
   }
-  for (const doc of user.documents) events.push({ at: doc.uploadedAt, kind: 'document', title: 'Uploaded document', text: doc.type })
+  for (const doc of user.documents ?? []) events.push({ at: doc.uploadedAt, kind: 'document', title: 'Uploaded document', text: doc.type })
   if (user.role === 'farmer') {
     for (const l of db.listings) if (l.farmerId === user.id) events.push({ at: l.createdAt, kind: 'listing', title: 'Added crop listing', text: `${cropName(l.crop)} – ${l.quantity} ${l.unit}`, link: `/admin/listings/${l.id}` })
   } else {

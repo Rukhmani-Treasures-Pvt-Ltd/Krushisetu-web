@@ -68,3 +68,24 @@ export const initials = (name = '') =>
     .slice(0, 2)
     .map((part) => part[0].toUpperCase())
     .join('')
+
+// Date range presets for list filters: id → days (null = no day count).
+export const ranges = { today: 1, '7d': 7, '30d': 30, '90d': 90, month: null, all: null }
+export const rangeLabels = { today: 'Today', '7d': 'Last 7 Days', '30d': 'Last 30 Days', '90d': 'Last 90 Days', month: 'This Month', all: 'All Time' }
+
+export function inRange(value, range) {
+  if (!range || range === 'all') return true
+  const t = new Date(value).getTime()
+  if (range === 'month') {
+    const now = new Date()
+    return t >= new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+  }
+  return t >= startOfDay() - (ranges[range] - 1) * DAY
+}
+
+// A stable number from a string (e.g. to pick an avatar colour for a name).
+export function hash(text) {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return h >>> 0
+}
