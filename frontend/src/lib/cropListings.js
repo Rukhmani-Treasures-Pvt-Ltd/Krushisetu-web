@@ -4,12 +4,7 @@ import { findCategory, findUnit, listingTitle } from '../data/sellOptions.js'
 import { useAccount } from './account.js'
 import { api } from './api.js'
 
-// Crop listings from the Django API (/api/listings/).
-// One small store holds what the app has loaded so far:
-//   public:  active listings everyone can see (Explore, home pages), loaded for `viewer`
-//            (the signed-in account id, or null): only signed-in users get the farmer's name
-//   mine:    the signed-in farmer's own listings (every status except deleted)
-//   byId:    single listings opened from a link, saved list or contact (null = not found)
+
 let state = {
   public: { viewer: undefined, status: 'idle', items: [] },
   mine: { owner: null, status: 'idle', items: [] },

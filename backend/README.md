@@ -121,11 +121,38 @@ Run the tests with `python manage.py test listings`.
 | `PUT` / `DELETE /api/buyer/saved/<listingId>/` | signed in | save / unsave |
 
 - **Credit balance:** stored as `User.contact_credits` and changed only through `buyers/credits.py`. Each change locks the buyer's row and writes a **Credit history** entry.
-- **Admin:** staff give or take credits in Django admin under **Buyers → Credit history → Add**, with a reason.
+- **Admin:** a Super Admin changes credits on the buyer's page in the admin panel (**Adjust Credits**), or in Django admin under **Buyers → Credit history → Add**, with a reason.
 - **Phone numbers:** a farmer's number is only ever sent to a buyer who unlocked it. The farmer's own listings include `contacts`, the number of buyers who got the number from that listing.
 - **Production:** set `PAYMENTS_TEST_MODE=False`. Pack purchases and boosts are then refused until module 4 (payments) is connected.
 
 Run the tests with `python manage.py test buyers`.
+
+## Admin panel API (`adminpanel` app)
+
+Used by the React admin panel (`/admin`). Every endpoint needs a **staff** account (signed in with `POST /api/auth/admin/login/`); the ones marked *Super Admin* also need `is_superuser`. Unlike the public API these responses include phone numbers.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/admin/stats/` | staff | dashboard totals, today, the last 30 days per day, top crops and districts |
+| `GET /api/admin/search/?q=` | staff | up to 6 farmers/buyers and 6 listings (header search) |
+| `GET /api/admin/users/?role=&status=&q=` | staff | farmers and buyers with listing, unlock and credit counts |
+| `GET /api/admin/users/<id>/` | staff | one user with their listings, unlocks, credit history and staff activity |
+| `POST` / `DELETE /api/admin/users/<id>/block/` | Super Admin | block `{reason}` (signs them out everywhere; OTP login refused) / unblock |
+| `POST /api/admin/users/<id>/credits/` | Super Admin | `{change, note}`: add or remove a buyer's contact credits |
+| `GET /api/admin/listings/?status=&owner=&q=` | staff | every listing, including ones farmers deleted |
+| `GET /api/admin/listings/<id>/` | staff | one listing with the buyers who unlocked from it and staff activity |
+| `POST /api/admin/listings/status/` | staff | `{ids, status, reason}`: make live, hide, mark sold, reject (reason required) or delete. Deleted listings are skipped |
+| `GET /api/admin/unlocks/`, `GET /api/admin/credits/` | staff | connections and credit history |
+| `GET /api/admin/plans/` | staff | contact packs and boost plans from settings, with how many were bought |
+| `GET /api/admin/staff/` | staff | staff accounts |
+| `POST /api/admin/staff/`, `PATCH /api/admin/staff/<id>/` | Super Admin | add `{name, email, phone, password, isSuperuser}` / change name, role, password or active. Not your own account |
+| `GET /api/admin/activity/` | staff | recent staff actions |
+
+- **Activity log:** every block, credit change, listing status change and staff change is saved with who did it (`adminpanel.Activity`, read-only in Django admin).
+- **Lists** are paged: `?page=` and `?pageSize=` (up to 500).
+- **Listings go live at once.** Staff hide or reject them afterwards; a farmer who edits a rejected listing puts it live again.
+
+Run the tests with `python manage.py test adminpanel`.
 
 ## Layout
 
@@ -136,6 +163,7 @@ backend/
   accounts/    users, OTP sign-up / login, tokens (see above)
   listings/    crop listings and their photos (see above)
   buyers/      contact credits, unlocked numbers, saved listings (see above)
+  adminpanel/  admin panel API and staff activity log (see above)
   media/       uploaded photos (development only, not committed)
   scripts/     setup-wsl-services.sh
   .env         local secrets (not committed)

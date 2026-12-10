@@ -13,6 +13,7 @@ urlpatterns = [
     path('api/listings/<int:pk>/unlock/', UnlockView.as_view(), name='listing-unlock'),
     path('api/listings/', include('listings.urls')),
     path('api/buyer/', include('buyers.urls')),
+    path('api/admin/', include('adminpanel.urls')),
 ]
 
 if settings.DEBUG:

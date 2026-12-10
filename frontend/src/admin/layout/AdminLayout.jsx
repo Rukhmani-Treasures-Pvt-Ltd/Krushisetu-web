@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Bell, CalendarDays, ChevronDown, Handshake, LogOut, Menu as MenuIcon, Plus, Search, ShoppingBasket, Sprout, Store,
-  Tractor, WalletCards, X,
-} from 'lucide-react'
+import { Bell, CalendarDays, ChevronDown, Database, LogOut, Menu as MenuIcon, Search, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import Logo from '../../components/Logo.jsx'
 import { setCollection, useDb } from '../lib/db.js'
-import { cropName } from '../lib/derive.js'
 import { date, dateTime, initials } from '../lib/format.js'
+import { listingStatusLabels, roleLabel } from '../lib/live.js'
+import { useServer } from '../lib/server.js'
 import { adminLogOut, adminRoleLabel, useAdmin } from '../lib/session.js'
 import { ConfirmHost, Menu, Toaster } from '../ui/Overlay.jsx'
-import { nav } from './nav.js'
+import { nav, samplePaths } from './nav.js'
 
 const matchesBase = (pathname, base) => [base].flat().some((b) => pathname === b || pathname.startsWith(`${b}/`))
 
@@ -51,6 +49,7 @@ function Sidebar({ onNavigate, badges }) {
             <NavLink key={group.label} to={group.to} end onClick={onNavigate} className={({ isActive }) => itemClass(isActive)}>
               <Icon className="size-[18px] shrink-0" aria-hidden="true" />
               <span className="flex-1 truncate">{group.label}</span>
+              {group.sample && <SampleTag />}
               {badge > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">{badge}</span>}
             </NavLink>
           )
@@ -63,14 +62,16 @@ function Sidebar({ onNavigate, badges }) {
             <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setOpen(expanded ? null : group.label)} className={itemClass(active && !expanded)}>
               <Icon className="size-[18px] shrink-0" aria-hidden="true" />
               <span className="flex-1 truncate text-left">{group.label}</span>
+              {group.sample && <SampleTag />}
               <ChevronDown className={`size-4 shrink-0 transition ${expanded ? 'rotate-180' : '-rotate-90'}`} aria-hidden="true" />
             </button>
             {expanded && (
               <ul id={id} className="mt-0.5 mb-1 ml-5 space-y-0.5 border-l border-white/15 pl-3">
                 {group.items.map(([label, to]) => {
-                  // Exact match on path + query, falling back to the path for detail pages.
+                  // Exact match on path + query; a plain path also matches its own filters and tabs
+                  // unless another item of the group is that exact page.
                   const [path, query = ''] = to.split('?')
-                  const current = query ? here === to : here === path || (pathname === path && !search.includes('filters') && !search.includes('tab=expiring'))
+                  const current = query ? here === to : pathname === path && !group.items.some(([, other]) => other !== to && here === other)
                   return (
                     <li key={to}>
                       <Link
@@ -93,31 +94,25 @@ function Sidebar({ onNavigate, badges }) {
   )
 }
 
+function SampleTag() {
+  return <span className="rounded bg-white/15 px-1.5 py-px text-[10px] font-semibold tracking-wide text-green-100/90 uppercase">Sample</span>
+}
+
+// Farmers, buyers and listings from the live database (GET /admin/search/?q=).
 function GlobalSearch() {
-  const db = useDb()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const box = useRef(null)
-  const q = query.trim().toLowerCase()
-  const results = useMemo(() => {
-    if (q.length < 2) return []
-    const out = []
-    for (const u of db.users) {
-      if (`${u.name} ${u.phone} ${u.id} ${u.company ?? ''} ${u.district}`.toLowerCase().includes(q))
-        out.push({ to: `/admin/${u.role}s/${u.id}`, title: u.company ? `${u.name} · ${u.company}` : u.name, meta: `${u.role === 'farmer' ? 'Farmer' : 'Buyer'} · ${u.id} · ${u.district}` })
-      if (out.length >= 6) break
-    }
-    for (const l of db.listings) {
-      if (out.length >= 10) break
-      if (`${l.id} ${cropName(l.crop)} ${l.variety} ${l.district}`.toLowerCase().includes(q)) out.push({ to: `/admin/listings/${l.id}`, title: `${cropName(l.crop)} – ${l.variety}`, meta: `Listing · ${l.id} · ${l.district}` })
-    }
-    for (const t of db.transactions) {
-      if (out.length >= 12) break
-      if (t.id.toLowerCase().includes(q)) out.push({ to: `/admin/transactions/${t.id}`, title: t.id, meta: `Transaction · ₹${t.amount}` })
-    }
-    return out
-  }, [db, q])
+  const q = query.trim()
+  const { data, status } = useServer(q.length >= 2 ? `/admin/search/?q=${encodeURIComponent(q)}` : null)
+  const results = useMemo(
+    () => [
+      ...(data?.users ?? []).map((u) => ({ to: `/admin/${u.role}s/${u.id}`, title: u.name, meta: `${roleLabel(u.role)} · ${u.phone}${u.district ? ` · ${u.district}` : ''}` })),
+      ...(data?.listings ?? []).map((l) => ({ to: `/admin/listings/${l.id}`, title: l.title, meta: `Listing #${l.id} · ${l.owner} · ${listingStatusLabels[l.status]}` })),
+    ],
+    [data],
+  )
 
   useEffect(() => {
     const close = (e) => !box.current?.contains(e.target) && setOpen(false)
@@ -133,8 +128,8 @@ function GlobalSearch() {
         role="combobox"
         aria-expanded={open && results.length > 0}
         aria-controls="admin-search-results"
-        aria-label="Search farmers, buyers, crops, transactions"
-        placeholder="Search farmers, buyers, crops, locations…"
+        aria-label="Search farmers, buyers and listings"
+        placeholder="Search farmers, buyers, mobile numbers, crops…"
         value={query}
         onChange={(e) => {
           setQuery(e.target.value)
@@ -153,7 +148,7 @@ function GlobalSearch() {
       />
       {open && q.length >= 2 && (
         <ul id="admin-search-results" role="listbox" className="absolute top-full right-0 left-0 z-40 mt-1 max-h-96 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg">
-          {results.length === 0 && <li className="px-3 py-3 text-sm text-gray-500">No results for “{query}”</li>}
+          {results.length === 0 && <li className="px-3 py-3 text-sm text-gray-500">{!data && status !== 'error' ? 'Searching…' : `No results for “${query}”`}</li>}
           {results.map((r) => (
             <li key={r.to} role="option" aria-selected="false">
               <Link
@@ -264,14 +259,7 @@ export default function AdminLayout() {
     window.scrollTo(0, 0)
   }, [pathname])
 
-  const quickAdd = [
-    { label: 'Add Farmer', icon: Tractor, to: '/admin/farmers/new' },
-    { label: 'Add Buyer', icon: Store, to: '/admin/buyers/new' },
-    { label: 'Add Crop Listing', icon: Sprout, to: '/admin/listings/new' },
-    { label: 'Add Requirement', icon: ShoppingBasket, to: '/admin/requirements/new' },
-    { label: 'Create Connection', icon: Handshake, to: '/admin/connections/new' },
-    { label: 'Create Plan', icon: WalletCards, to: '/admin/plans/new' },
-  ]
+  const sample = samplePaths.some((base) => matchesBase(pathname, base))
 
   return (
     <div className="min-h-svh bg-[#f4f7f4] font-body text-gray-900">
@@ -313,17 +301,6 @@ export default function AdminLayout() {
                 <span className="block text-gray-500">{date(now)}</span>
               </span>
             </span>
-            <Menu
-              label="Quick add"
-              triggerClass="rounded-lg"
-              trigger={
-                <span className="flex h-10 items-center gap-1.5 rounded-lg bg-green-700 px-3 text-sm font-semibold text-white hover:bg-green-800">
-                  <Plus className="size-4" aria-hidden="true" />
-                  <span className="hidden sm:inline">Quick Add</span>
-                </span>
-              }
-              items={quickAdd}
-            />
             <NotificationsMenu notifications={db.notifications} />
             <Menu
               label="Account menu"
@@ -353,6 +330,14 @@ export default function AdminLayout() {
           </div>
         </header>
         <main id="admin-main" className="min-w-0 flex-1 px-4 py-6 md:px-6">
+          {sample && (
+            <p className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+              <Database className="size-4 shrink-0" aria-hidden="true" />
+              <span>
+                <strong>Sample data.</strong> This section is not connected to the live database yet, so its numbers and records are examples.
+              </span>
+            </p>
+          )}
           <Outlet />
         </main>
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 bg-white px-6 py-3 text-xs text-gray-500">

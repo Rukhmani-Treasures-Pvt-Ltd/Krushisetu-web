@@ -44,6 +44,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     contact_credits = models.PositiveIntegerField(default=0, editable=False)
 
     is_active = models.BooleanField(default=True, help_text='Inactive users cannot sign in.')
+    # Set when staff block a farmer or buyer from the admin panel (is_active is then False).
+    block_reason = models.CharField(max_length=200, blank=True)
     is_staff = models.BooleanField('Django admin access', default=False)
     date_joined = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)

@@ -23,7 +23,7 @@ const matches = (filter, row, value) => (filter.match ? filter.match(row, value)
 export function ListPage({
   title, subtitle, crumbs, actions, addTo, addLabel, stats, tabs, tabVariant = 'pill', rows, columns, noun = 'records',
   searchText, searchPlaceholder = 'Search…', filters = [], checks = [], dateField, bulkActions, exportName, exportColumns,
-  filtersOpen = false, initialSort, before, numbered,
+  filtersOpen = false, initialSort, before, numbered, empty,
 }) {
   const [params, setParams] = useSearchParams()
   const [selected, setSelected] = useState(() => new Set())
@@ -181,6 +181,7 @@ export function ListPage({
           onSelect={setSelected}
           initialSort={initialSort}
           numbered={numbered}
+          empty={empty}
           caption={title}
         />
       </Card>
