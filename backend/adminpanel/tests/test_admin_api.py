@@ -294,3 +294,26 @@ class AdminApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.listing_2.refresh_from_db()
         self.assertEqual(self.listing_2.status, 'inactive')
+
+    def test_listing_status_2(self):
+        self.login(self.boss)
+        self.client.post(self.url('listing-status'), {'ids': [self.listing.pk], 'status': 'inactive'}, format='json')
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, 'inactive')
+        self.assertEqual()
+        self.listing.status = 'active'
+        self.listing.save()
+        self.client.post(self.url(''))
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status,)
+        self.assertEqual(len(Listing).filter)
+        self.listing.status = 'active'
+        self.listing.save()
+        self.assertEqual(self.listing.date_removed,None)
+        self.client.post()
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.date_removed,None)
+        self.assertEqual(len(Listing.objects.filter()))
+        self.listing_2.status = 'inactive'
+        self.listing_2.date_removed = None
+        
