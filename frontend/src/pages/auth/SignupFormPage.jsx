@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { ChevronDown, LoaderCircle } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import PhoneOtpField from '../../components/PhoneOtpField.jsx'
+import PlaceSelect from '../../components/PlaceSelect.jsx'
 import { signUp } from '../../lib/account.js'
 import { findStateIn, stateOptions } from '../../lib/indianStates.js'
 import { useT } from '../../lib/i18n.js'
 import { setLanguage, useLanguage } from '../../lib/language.js'
+import { changePlace } from '../../lib/places.js'
 import AuthShell, { glassCard, primaryButton } from './AuthShell.jsx'
 import { roles } from './roles.js'
 import { languages } from './signupText.js'
@@ -48,6 +50,8 @@ function SignupFormPage() {
   if (!Object.hasOwn(roles, role)) return <Navigate to="/signup" replace />
 
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
+  // State, district, taluka, village: changing one empties the ones below it.
+  const setPlace = (level) => (value) => setForm((current) => changePlace(current, level, value))
   const required = [form.name.trim(), phoneVerified, form.state, form.district.trim()]
   const doneCount = required.filter(Boolean).length
   const canSubmit = doneCount === required.length && !submitting
@@ -56,7 +60,7 @@ function SignupFormPage() {
   function guessState() {
     if (form.state) return
     const match = findStateIn(form.location)
-    if (match) setForm({ ...form, state: match })
+    if (match) setPlace('state')(match)
   }
 
   const registered = (
@@ -153,7 +157,7 @@ function SignupFormPage() {
               id="state"
               required
               value={form.state}
-              onChange={set('state')}
+              onChange={(event) => setPlace('state')(event.target.value)}
               className={`${field} cursor-pointer appearance-none bg-white pr-12 ${form.state ? '' : 'text-muted'}`}
             >
               <option value="" disabled>
@@ -170,23 +174,15 @@ function SignupFormPage() {
         </Field>
 
         <Field label={t.district} htmlFor="district">
-          <input
-            id="district"
-            required
-            disabled={!form.state}
-            value={form.district}
-            onChange={set('district')}
-            placeholder={form.state ? t.districtPlaceholder : t.districtLocked}
-            className={`${field} bg-white`}
-          />
+          <PlaceSelect id="district" level="district" place={form} onChange={setPlace('district')} required chevron className={`${field} bg-white`} />
         </Field>
 
         <div className="grid grid-cols-2 gap-4">
           <Field label={t.taluka} htmlFor="taluka">
-            <input id="taluka" value={form.taluka} onChange={set('taluka')} placeholder={t.talukaPlaceholder} className={`${field} bg-white`} />
+            <PlaceSelect id="taluka" level="taluka" place={form} onChange={setPlace('taluka')} chevron className={`${field} bg-white`} />
           </Field>
           <Field label={t.village} htmlFor="village">
-            <input id="village" value={form.village} onChange={set('village')} placeholder={t.villagePlaceholder} className={`${field} bg-white`} />
+            <PlaceSelect id="village" level="village" place={form} onChange={setPlace('village')} chevron className={`${field} bg-white`} />
           </Field>
         </div>
 

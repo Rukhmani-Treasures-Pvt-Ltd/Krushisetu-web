@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Check, LoaderCircle } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
+import PlaceSelect from '../../components/PlaceSelect.jsx'
 import { BackLink, LoadState } from '../../components/RequirementParts.jsx'
 import { sellCategories, units } from '../../data/sellOptions.js'
 import { useT } from '../../lib/i18n.js'
 import { stateOptions } from '../../lib/indianStates.js'
+import { changePlace } from '../../lib/places.js'
 import { dayText, errorKey, panel, postRequirement, saveRequirement, useApiData } from '../../lib/requirements.js'
 
 const input =
@@ -49,6 +51,7 @@ function RequirementForm({ account, original }) {
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(null)
   const set = (key) => (event) => setDraft((d) => ({ ...d, [key]: event.target.value }))
+  const setPlace = (level) => (value) => setDraft((d) => changePlace(d, level, value))
   const setNumber = (key) => (event) => setDraft((d) => ({ ...d, [key]: numberText(event.target.value) }))
   const unitName = t.units[draft.unit]
   const ready =
@@ -135,7 +138,7 @@ function RequirementForm({ account, original }) {
               <label htmlFor="req-state" className={label}>
                 {text.state}
               </label>
-              <select id="req-state" value={draft.state} onChange={set('state')} required className={input}>
+              <select id="req-state" value={draft.state} onChange={(event) => setPlace('state')(event.target.value)} required className={input}>
                 <option value="" />
                 {stateOptions(t).map(({ value, label: name }) => (
                   <option key={value} value={value}>
@@ -148,7 +151,7 @@ function RequirementForm({ account, original }) {
               <label htmlFor="req-district" className={label}>
                 {text.district}
               </label>
-              <input id="req-district" value={draft.district} onChange={set('district')} maxLength={60} placeholder={text.districtPlaceholder} required className={input} />
+              <PlaceSelect id="req-district" level="district" place={draft} onChange={setPlace('district')} required className={input} />
             </div>
           </div>
           <div>

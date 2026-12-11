@@ -150,6 +150,30 @@ Buyers post what they need; farmers send offers. Farmers never see the buyer's n
 
 Run the tests with `python manage.py test requirements`.
 
+## Places API (`places` app)
+
+The district → taluka → village drop-downs (sign-up, profile, buyer requirements) read India's places
+from the government's Local Government Directory (LGD, https://lgdirectory.gov.in). Load them once,
+and again whenever you want the latest list:
+
+```
+python manage.py load_places          # downloads ~8 MB, replaces every place (about a minute)
+```
+
+It uses the daily LGD copies at https://ramseraph.github.io/opendata/lgd/ and needs `pyarrow`
+(in requirements.txt). `--dir FOLDER` loads already-downloaded `.parquet` files instead.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/places/districts/?state=` | anyone | districts of a state |
+| `GET /api/places/talukas/?state=&district=` | anyone | talukas (sub-districts) of a district |
+| `GET /api/places/villages/?state=&district=&taluka=` | anyone | villages of a taluka, with `local` (the name in the state's language, e.g. Marathi) |
+
+Each returns `{results: [{name, local}]}`, cached by browsers for a day. Accounts still store names as
+text, so a place that is not in the list (or a state with no data loaded) can be typed in.
+
+Run the tests with `python manage.py test places`.
+
 ## Admin panel API (`adminpanel` app)
 
 Used by the React admin panel (`/admin`). Every endpoint needs a **staff** account (signed in with `POST /api/auth/admin/login/`); the ones marked *Super Admin* also need `is_superuser`. Unlike the public API these responses include phone numbers.
@@ -190,6 +214,7 @@ backend/
   listings/    crop listings and their photos (see above)
   buyers/      contact credits, unlocked numbers, saved listings (see above)
   requirements/ buyer requirements and farmers' offers (see above)
+  places/      districts, talukas and villages of India (see above)
   adminpanel/  admin panel API and staff activity log (see above)
   media/       uploaded photos (development only, not committed)
   scripts/     setup-wsl-services.sh

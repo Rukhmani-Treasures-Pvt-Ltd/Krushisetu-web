@@ -5,7 +5,9 @@ import { removeProfilePhoto, saveProfile, saveProfilePhoto } from '../lib/accoun
 import { compressPhoto } from '../lib/images.js'
 import { stateOptions } from '../lib/indianStates.js'
 import { setLanguage, siteLanguages, storedLanguage } from '../lib/language.js'
+import { changePlace } from '../lib/places.js'
 import Avatar from './Avatar.jsx'
+import PlaceSelect from './PlaceSelect.jsx'
 
 // Pieces shared by the farmer and buyer profile pages.
 export const card = 'rounded-[32px] bg-white shadow-sm ring-1 ring-card-line'
@@ -115,6 +117,7 @@ export function DetailsForm({ t, account, onDone }) {
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value })
+  const setPlace = (level) => (value) => setForm((current) => changePlace(current, level, value))
   const valid = form.name.trim() && form.state && form.district.trim()
 
   async function save(event) {
@@ -145,7 +148,7 @@ export function DetailsForm({ t, account, onDone }) {
         <label htmlFor="p-state" className={fieldLabel}>
           {t.profile.state}
         </label>
-        <select id="p-state" required value={form.state} onChange={set('state')} className={`${field} cursor-pointer`}>
+        <select id="p-state" required value={form.state} onChange={(event) => setPlace('state')(event.target.value)} className={`${field} cursor-pointer`}>
           <option value="">{t.profile.selectState}</option>
           {stateOptions(t).map(({ value, label }) => (
             <option key={value} value={value}>
@@ -158,20 +161,20 @@ export function DetailsForm({ t, account, onDone }) {
         <label htmlFor="p-district" className={fieldLabel}>
           {t.profile.district}
         </label>
-        <input id="p-district" required value={form.district} onChange={set('district')} className={field} />
+        <PlaceSelect id="p-district" level="district" place={form} onChange={setPlace('district')} required className={field} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="p-taluka" className={fieldLabel}>
             {t.profile.taluka}
           </label>
-          <input id="p-taluka" value={form.taluka} onChange={set('taluka')} className={field} />
+          <PlaceSelect id="p-taluka" level="taluka" place={form} onChange={setPlace('taluka')} className={field} />
         </div>
         <div>
           <label htmlFor="p-village" className={fieldLabel}>
             {t.profile.village}
           </label>
-          <input id="p-village" value={form.village} onChange={set('village')} className={field} />
+          <PlaceSelect id="p-village" level="village" place={form} onChange={setPlace('village')} className={field} />
         </div>
       </div>
       <div>

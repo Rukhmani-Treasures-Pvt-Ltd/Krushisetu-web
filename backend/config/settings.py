@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'buyers',
     'adminpanel',
     'requirements',
+    'places',
 ]
 
 MIDDLEWARE = [
