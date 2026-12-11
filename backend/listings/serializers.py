@@ -56,6 +56,24 @@ class ListingSerializer(serializers.ModelSerializer):
         return getattr(listing, 'contact_count', None)
 
 
+class ListingBuyerSerializer(serializers.Serializer):
+    """A buyer who got the number from the farmer's listing (from a ContactUnlock). No phone number."""
+
+    id = serializers.IntegerField(source='buyer_id')
+    name = serializers.CharField(source='buyer.name')
+    district = serializers.CharField(source='buyer.district')
+    state = serializers.CharField(source='buyer.state')
+    photo = serializers.SerializerMethodField()
+    contactedAt = serializers.DateTimeField(source='created_at')
+
+    def get_photo(self, unlock):
+        photo = unlock.buyer.photo
+        if not photo:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(photo.url) if request else photo.url
+
+
 class ListingWriteSerializer(serializers.ModelSerializer):
     """The sell form's fields. Photos are handled by the view."""
 

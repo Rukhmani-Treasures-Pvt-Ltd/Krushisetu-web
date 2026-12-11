@@ -173,6 +173,10 @@ export async function deleteListing(id) {
   })
 }
 
+// Buyers who got the farmer's number from this listing (name, area, date; never their phone).
+// Only the farmer who owns the listing can ask. Throws ApiError.
+export const loadListingBuyers = (id) => api(`/listings/${id}/buyers/`)
+
 // Test mode: no payment is taken yet. Returns the updated listing; throws ApiError.
 export async function boostListing(id, planId) {
   const listing = fromApi(await api(`/listings/${id}/boost/`, { method: 'POST', body: { plan: planId } }))

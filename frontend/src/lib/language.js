@@ -7,10 +7,18 @@ const KEY = 'krushisetu.language'
 const listeners = new Set()
 
 export const siteLanguages = [
-  { id: 'en', label: 'English', short: 'EN' },
-  { id: 'hi', label: 'हिंदी', short: 'हिं' },
-  { id: 'mr', label: 'मराठी', short: 'मरा' },
+  { id: 'en', label: 'English', short: 'EN', english: 'English', hello: 'Hello' },
+  { id: 'hi', label: 'हिंदी', short: 'हिं', english: 'Hindi', hello: 'नमस्ते' },
+  { id: 'mr', label: 'मराठी', short: 'मरा', english: 'Marathi', hello: 'नमस्कार' },
 ]
+
+// Login and sign-up start on the language page; it then goes on to `next` (e.g. '/login').
+export const chooseLanguageFirst = (next) => `/language?next=${encodeURIComponent(next)}`
+
+// Only paths on this site, so the language page can't send anyone to another website.
+export function safeNext(next) {
+  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/login'
+}
 
 function subscribe(listener) {
   listeners.add(listener)

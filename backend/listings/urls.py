@@ -11,4 +11,5 @@ urlpatterns = [
     path('<int:pk>/', views.ListingDetailView.as_view(), name='detail'),
     path('<int:pk>/view/', views.ListingViewView.as_view(), name='view'),
     path('<int:pk>/boost/', views.BoostView.as_view(), name='boost'),
+    path('<int:pk>/buyers/', views.ListingBuyersView.as_view(), name='buyers'),
 ]

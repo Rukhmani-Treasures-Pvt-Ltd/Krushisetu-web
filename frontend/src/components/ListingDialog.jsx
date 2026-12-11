@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BadgeCheck, Calendar, Eye, LoaderCircle, Lock, MapPin, MessageCircle, Package, Phone, Sprout, Star, Truck, Wheat, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
@@ -6,6 +6,8 @@ import { useAccount } from '../lib/account.js'
 import { contactCredits, findContact, unlockContact, useContacts } from '../lib/buyer.js'
 import { countView, useListingsById } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
+import { chooseLanguageFirst } from '../lib/language.js'
+import { useModal } from '../lib/modal.js'
 import { formatPhone } from '../lib/phone.js'
 import { forgetReturnTo, rememberReturnTo } from '../lib/returnTo.js'
 import { timeAgo } from '../lib/time.js'
@@ -36,29 +38,6 @@ export function ListingDialogHost() {
 
   if (!account) return <LoginPrompt key={id} onClose={close} />
   return <ListingDialog key={id} listing={listing} onClose={close} />
-}
-
-// A modal <dialog>: opens on mount, Escape and a click outside close it, the page behind does not scroll.
-function useModal(onClose) {
-  const ref = useRef(null)
-  useEffect(() => {
-    const dialog = ref.current
-    dialog.showModal()
-    const root = document.documentElement
-    root.style.overflow = 'hidden'
-    return () => {
-      root.style.overflow = ''
-      if (dialog.open) dialog.close()
-    }
-  }, [])
-  return {
-    ref,
-    onCancel: (event) => {
-      event.preventDefault()
-      onClose()
-    },
-    onClick: (event) => event.target === ref.current && onClose(),
-  }
 }
 
 // Shown to signed-out visitors instead of the crop details, and on the landing page (welcome).
@@ -93,10 +72,10 @@ export function LoginPrompt({ onClose, welcome = false }) {
           {welcome ? text.welcomeTitle : text.loginTitle}
         </h2>
         <p className="mt-2 text-sm text-muted">{welcome ? text.welcomeText : text.loginText}</p>
-        <Link to="/login" onClick={remember} className={`${button} shine mt-6 w-full bg-primary text-white shadow-lg shadow-primary/20`}>
+        <Link to={chooseLanguageFirst('/login')} onClick={remember} className={`${button} shine mt-6 w-full bg-primary text-white shadow-lg shadow-primary/20`}>
           {text.login}
         </Link>
-        <Link to="/signup" onClick={remember} className={`${button} mt-3 w-full border-2 border-primary/20 text-foreground hover:border-primary/50`}>
+        <Link to={chooseLanguageFirst('/signup')} onClick={remember} className={`${button} mt-3 w-full border-2 border-primary/20 text-foreground hover:border-primary/50`}>
           {text.signUp}
         </Link>
       </div>

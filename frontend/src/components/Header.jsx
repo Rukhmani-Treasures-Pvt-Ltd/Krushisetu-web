@@ -5,7 +5,7 @@ import logo from '../assets/logo.svg'
 import Avatar from './Avatar.jsx'
 import { signOut, useAccount } from '../lib/account.js'
 import { useT } from '../lib/i18n.js'
-import { setLanguage, siteLanguages, useLanguage } from '../lib/language.js'
+import { chooseLanguageFirst, setLanguage, siteLanguages, useLanguage } from '../lib/language.js'
 import { stateLabel } from '../lib/indianStates.js'
 import { formatPhone } from '../lib/phone.js'
 
@@ -228,10 +228,10 @@ function GuestButtons() {
   const base = 'flex h-9 min-w-[62px] flex-1 items-center justify-center rounded-2xl px-2 text-xs font-semibold whitespace-nowrap transition md:flex-none'
   return (
     <>
-      <Link to="/signup" className={`${base} border border-primary text-primary hover:bg-primary-soft`}>
+      <Link to={chooseLanguageFirst('/signup')} className={`${base} border border-primary text-primary hover:bg-primary-soft`}>
         {t.header.signUp}
       </Link>
-      <Link to="/login" className={`${base} shine bg-primary text-white shadow-md shadow-primary/10 hover:bg-primary/90`}>
+      <Link to={chooseLanguageFirst('/login')} className={`${base} shine bg-primary text-white shadow-md shadow-primary/10 hover:bg-primary/90`}>
         {t.header.login}
       </Link>
     </>

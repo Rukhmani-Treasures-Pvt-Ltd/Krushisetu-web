@@ -131,6 +131,13 @@ const en = {
     newHere: 'New to KrushiSetu?',
     createAccount: 'Create an account',
   },
+  languagePage: {
+    title: 'Choose Your Language',
+    text: 'KrushiSetu will be shown in this language. You can change it any time from the top menu.',
+    legend: 'Language',
+    continue: 'Continue',
+    home: 'Back to home',
+  },
   rolePage: {
     title: 'Choose Your Role',
     text: 'Select how you want to use KrushiSetu',
@@ -351,6 +358,13 @@ const hi = {
     newHere: 'कृषिसेतु पर नए हैं?',
     createAccount: 'खाता बनाएं',
   },
+  languagePage: {
+    title: 'अपनी भाषा चुनें',
+    text: 'कृषिसेतु इसी भाषा में दिखेगा। आप इसे कभी भी ऊपर के मेनू से बदल सकते हैं।',
+    legend: 'भाषा',
+    continue: 'आगे बढ़ें',
+    home: 'होम पर वापस',
+  },
   rolePage: {
     title: 'अपनी भूमिका चुनें',
     text: 'चुनें कि आप कृषिसेतु का उपयोग कैसे करना चाहते हैं',
@@ -570,6 +584,13 @@ const mr = {
     createOne: 'नवीन खाते तयार करा',
     newHere: 'कृषिसेतूवर नवीन आहात?',
     createAccount: 'खाते तयार करा',
+  },
+  languagePage: {
+    title: 'तुमची भाषा निवडा',
+    text: 'कृषिसेतू याच भाषेत दिसेल. तुम्ही ती कधीही वरच्या मेनूमधून बदलू शकता.',
+    legend: 'भाषा',
+    continue: 'पुढे चला',
+    home: 'होमवर परत',
   },
   rolePage: {
     title: 'तुमची भूमिका निवडा',

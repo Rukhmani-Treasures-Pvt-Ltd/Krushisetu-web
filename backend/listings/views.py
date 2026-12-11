@@ -29,7 +29,7 @@ from accounts.views import error
 
 from .models import Listing, ListingPhoto
 from core.photos import PhotoError, process_photo
-from .serializers import BoostSerializer, ListingSerializer, ListingWriteSerializer, PriceHintSerializer
+from .serializers import BoostSerializer, ListingBuyerSerializer, ListingSerializer, ListingWriteSerializer, PriceHintSerializer
 
 VIEW_REPEAT_SECONDS = 6 * 60 * 60
 # Words that say nothing about which crop it is (same list as the React price hint).
@@ -228,6 +228,22 @@ class MyListingsView(APIView):
     def get(self, request):
         listings = with_details(Listing.objects.filter(owner=request.user).exclude(status=Listing.Status.DELETED))[:200]
         return Response(ListingSerializer(listings, many=True, context={'request': request}).data)
+
+
+class ListingBuyersView(APIView):
+    """GET: the buyers who got the farmer's number from this listing, newest first. Only for the
+    farmer who owns it. Name, area and date only: a buyer's phone number is never sent."""
+
+    permission_classes = [IsFarmer]
+
+    def get(self, request, pk):
+        from buyers.models import ContactUnlock  # buyers imports listings, so import here
+
+        listing = get_object_or_404(Listing.objects.exclude(status=Listing.Status.DELETED), pk=pk, owner=request.user)
+        latest = {}
+        for unlock in ContactUnlock.objects.filter(listing=listing).select_related('buyer').order_by('-created_at'):
+            latest.setdefault(unlock.buyer_id, unlock)  # one row per buyer, their latest unlock
+        return Response(ListingBuyerSerializer(latest.values(), many=True, context={'request': request}).data)
 
 
 class ListingViewView(APIView):

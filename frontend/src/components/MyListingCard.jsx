@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, Clock, Eye, Images, MapPin, Package, Phone, Plus, Zap } from 'lucide-react'
+import { CircleAlert, Clock, Eye, Images, MapPin, Package, Phone, Plus, Users, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { hoursLeft, isBoosted } from '../lib/boost.js'
 import { deleteListing } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { timeAgo } from '../lib/time.js'
+import ListingBuyersDialog from './ListingBuyersDialog.jsx'
 
 // A farmer's own listing, with Boost / Edit / Delete.
 function MyListingCard({ listing }) {
@@ -13,6 +14,7 @@ function MyListingCard({ listing }) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
+  const [showBuyers, setShowBuyers] = useState(false)
   const cancelRef = useRef(null)
   const live = listing.status === 'active'
   const title = listingTitle(listing, t.categories[listing.category])
@@ -101,7 +103,16 @@ function MyListingCard({ listing }) {
               </span>
             )}
           </p>
+          <button
+            type="button"
+            onClick={() => setShowBuyers(true)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-full bg-primary-soft py-2 text-xs font-semibold text-primary transition hover:bg-primary-soft/70"
+          >
+            <Users className="size-3.5" aria-hidden="true" />
+            {t.listing.seeBuyers(listing.contacts ?? 0)}
+          </button>
         </div>
+        {showBuyers && <ListingBuyersDialog listing={listing} title={title} onClose={() => setShowBuyers(false)} />}
 
         <div className="mt-auto pt-3">
           <div className="flex min-h-11 items-center justify-between gap-2 border-t border-card-line pt-3">

@@ -100,6 +100,7 @@ Run the tests with `python manage.py test accounts`.
 | `DELETE /api/listings/<id>/` | owner | soft delete: hidden everywhere, kept for history |
 | `GET /api/listings/price-hint/` | farmer | `?category=&variety=&unit=` -> `{count, low, high, average}` per unit |
 | `POST /api/listings/<id>/boost/` | owner | `{plan: quick\|day\|weekend}`. Test mode: no payment yet |
+| `GET /api/listings/<id>/buyers/` | owner | buyers who got the number from this listing: name, district, state, photo, `contactedAt`. Never their phone number |
 
 - The farmer's phone number is never in a listing response.
 - Photos must be JPEG, PNG or WebP, under 5 MB. The server re-saves each one as a JPEG of at most 1280 px, which also strips GPS data from the camera.

@@ -4,11 +4,13 @@ import BackToTop from './components/BackToTop.jsx'
 import Header from './components/Header.jsx'
 import { ListingDialogHost } from './components/ListingDialog.jsx'
 import { useAccount } from './lib/account.js'
+import { chooseLanguageFirst } from './lib/language.js'
 import ComingSoonPage from './pages/ComingSoonPage.jsx'
 import ExplorePage from './pages/ExplorePage.jsx'
 import LandingPage from './pages/LandingPage.jsx'
 import PolicyPage from './pages/PolicyPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
+import LanguagePage from './pages/auth/LanguagePage.jsx'
 import LoginPage from './pages/auth/LoginPage.jsx'
 import LoginPhonePage from './pages/auth/LoginPhonePage.jsx'
 import RolePage from './pages/auth/RolePage.jsx'
@@ -56,7 +58,7 @@ function HomePage() {
 // Pages only a signed-in farmer can open.
 function FarmerOnly({ page: Page }) {
   const account = useAccount()
-  if (!account) return <Navigate to="/login" replace />
+  if (!account) return <Navigate to={chooseLanguageFirst('/login')} replace />
   if (account.role !== 'farmer') return <Navigate to="/" replace />
   return <Page account={account} />
 }
@@ -64,7 +66,7 @@ function FarmerOnly({ page: Page }) {
 // Pages only a signed-in buyer can open.
 function BuyerOnly({ page: Page }) {
   const account = useAccount()
-  if (!account) return <Navigate to="/login" replace />
+  if (!account) return <Navigate to={chooseLanguageFirst('/login')} replace />
   if (account.role !== 'buyer') return <Navigate to="/" replace />
   return <Page account={account} />
 }
@@ -72,7 +74,7 @@ function BuyerOnly({ page: Page }) {
 // Pages for any signed-in account.
 function SignedInOnly({ page: Page }) {
   const account = useAccount()
-  if (!account) return <Navigate to="/login" replace />
+  if (!account) return <Navigate to={chooseLanguageFirst('/login')} replace />
   return <Page account={account} />
 }
 
@@ -98,6 +100,7 @@ const router = createBrowserRouter([
   {
     element: <BareLayout />,
     children: [
+      { path: '/language', element: <LanguagePage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/login/phone', element: <LoginPhonePage /> },
       { path: '/signup', element: <RolePage /> },

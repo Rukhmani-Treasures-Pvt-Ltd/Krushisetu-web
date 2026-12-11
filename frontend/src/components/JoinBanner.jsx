@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useT } from '../lib/i18n.js'
+import { chooseLanguageFirst } from '../lib/language.js'
 import Reveal from './Reveal.jsx'
 
 function JoinBanner() {
@@ -14,10 +15,10 @@ function JoinBanner() {
         <h2 className="font-heading text-3xl font-bold tracking-tight">{landing.joinTitle}</h2>
         <p className="mt-4 text-stone-300">{landing.joinText}</p>
         <div className="mt-8 flex flex-wrap justify-center gap-4">
-          <Link to="/signup/farmer" className={`${button} bg-primary-dark hover:bg-primary-dark/80 hover:shadow-lg hover:shadow-primary/30`}>
+          <Link to={chooseLanguageFirst('/signup/farmer')} className={`${button} bg-primary-dark hover:bg-primary-dark/80 hover:shadow-lg hover:shadow-primary/30`}>
             {landing.imFarmer}
           </Link>
-          <Link to="/signup/buyer" className={`${button} border border-white hover:bg-white hover:text-stone-900`}>
+          <Link to={chooseLanguageFirst('/signup/buyer')} className={`${button} border border-white hover:bg-white hover:text-stone-900`}>
             {landing.imBuyer}
           </Link>
         </div>

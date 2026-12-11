@@ -183,6 +183,36 @@ class BuyerApiTests(TestCase):
         self.login(self.buyer)
         self.assertIsNone(self.client.get(reverse('listings:detail', args=[self.onion.pk])).data['contacts'])
 
+    def test_farmer_sees_who_got_the_number_but_not_their_phone(self):
+        User.objects.filter(pk=self.buyer.pk).update(district='Pune', state='Maharashtra')
+        self.login(self.buyer)
+        self.buy()
+        self.unlock(self.onion)
+        ContactUnlock.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.unlock(self.onion)  # unlocked again after 15 days: still one buyer
+        other = User.objects.create_user(phone='+919876544444', role='buyer', name='Other Buyer')
+        self.login(other)
+        self.buy()
+        self.unlock(self.tomato)  # a different listing of the same farmer
+
+        url = reverse('listings:buyers', args=[self.onion.pk])
+        self.login(self.farmer)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([(b['name'], b['district'], b['state']) for b in response.data], [('Asha Traders', 'Pune', 'Maharashtra')])
+        self.assertIn('contactedAt', response.data[0])
+        for phone in ('9876533333', '9876544444'):
+            self.assertNotIn(phone, response.content.decode())
+        self.assertEqual([b['name'] for b in self.client.get(reverse('listings:buyers', args=[self.tomato.pk])).data], ['Other Buyer'])
+
+        # Nobody else can see the list: another farmer, a buyer, or a visitor.
+        self.login(self.farmer2)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.login(self.buyer)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.credentials()
+        self.assertEqual(self.client.get(url).status_code, 401)
+
     def test_credits_never_go_negative(self):
         from buyers.credits import NoCredits
 
