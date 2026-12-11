@@ -1,4 +1,4 @@
-import { ChevronRight, CreditCard, Phone, Star } from 'lucide-react'
+import { ChevronRight, ClipboardList, CreditCard, Phone, Star } from 'lucide-react'
 import { Link } from 'react-router'
 import CropCard from '../../components/CropCard.jsx'
 import Reveal from '../../components/Reveal.jsx'
@@ -19,6 +19,29 @@ function SectionTitle({ icon, title, t }) {
         <ChevronRight className="size-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
       </Link>
     </div>
+  )
+}
+
+function RequirementBanner({ t }) {
+  const text = t.req.home
+  return (
+    <Link
+      to="/requirements/new"
+      className="group flex animate-fade-up items-center gap-4 rounded-[28px] bg-linear-to-r from-primary to-emerald-600 p-5 text-white shadow-lg shadow-primary/20 transition hover:-translate-y-0.5 hover:shadow-xl"
+    >
+      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/20">
+        <ClipboardList className="size-6" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lg font-semibold">{text.title}</span>
+        <span className="block text-sm text-white/85">{text.text}</span>
+      </span>
+      <span className="hidden shrink-0 items-center gap-1 rounded-full bg-white px-4 py-2 text-sm font-semibold text-primary sm:flex">
+        {text.action}
+        <ChevronRight className="size-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
+      </span>
+      <ChevronRight className="size-6 shrink-0 sm:hidden" aria-hidden="true" />
+    </Link>
   )
 }
 
@@ -56,24 +79,27 @@ function BuyerHomePage({ account }) {
       <div className="mx-auto max-w-6xl space-y-10 px-4 py-6 md:py-8">
         <ContactsBanner t={t} credits={contactCredits(account)} />
 
-        <nav aria-label={t.explore.categories} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {/* Phones: two rows that scroll sideways. */}
+        <nav aria-label={t.explore.categories} className="-mx-4 grid snap-x scroll-px-4 auto-cols-[11.5rem] grid-flow-col grid-rows-2 gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:grid-rows-none sm:overflow-visible sm:px-0 sm:py-0 lg:grid-cols-5">
           {categories.map(({ id, icon: Icon, color }, i) => (
             <Link
               key={id}
               to={`/explore?category=${id}`}
               style={{ animationDelay: `${i * 30}ms` }}
-              className="group flex animate-fade-up items-center gap-3 rounded-full bg-white p-1.5 pr-4 shadow-sm ring-1 ring-card-line transition hover:-translate-y-0.5 hover:shadow-md"
+              className="group flex snap-start animate-fade-up items-center gap-3 rounded-full bg-white p-1.5 pr-4 shadow-sm ring-1 ring-card-line transition hover:-translate-y-0.5 hover:shadow-md"
             >
               <span className={`grid size-11 shrink-0 place-items-center rounded-full transition group-hover:scale-110 ${color}`}>
                 <Icon className="size-5" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-foreground">{t.exploreCategories[id]}</span>
+                <span className="line-clamp-2 block text-sm leading-tight font-medium text-foreground">{t.exploreCategories[id]}</span>
                 <span className="block text-[11px] text-muted">{t.explore.categoryCount(counts[id].toLocaleString('en-IN'))}</span>
               </span>
             </Link>
           ))}
         </nav>
+
+        <RequirementBanner t={t} />
 
         {sponsored.length > 0 && (
         <section aria-label={t.landing.sponsored}>

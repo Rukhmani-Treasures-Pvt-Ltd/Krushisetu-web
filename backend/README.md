@@ -54,6 +54,8 @@ WSL forwards `localhost`, so Django on Windows reaches both services as if they 
 
 The admin site is at http://localhost:8000/admin/. The React app (http://localhost:5173) is allowed to call the API through CORS.
 
+**On a phone or another computer on the same Wi-Fi:** open the **Network** address that `npm run dev` prints (e.g. `http://192.168.1.21:5173`). The React app calls `/api` and loads `/media` on its own address, and Vite passes them on to Django at `127.0.0.1:8000` (see `frontend/vite.config.js`), so Django itself stays private to this computer. With `DJANGO_DEBUG=True`, Django accepts this computer's network addresses as hosts. The first time, Windows may ask to allow Node.js through the firewall: allow it on **Private** networks only.
+
 ## Sign-up and login API (`accounts` app)
 
 Farmers and buyers have no password: they sign up and log in with their mobile number and a one-time code (OTP). Staff sign in to the admin panel with email and password. Every endpoint except these needs `Authorization: Bearer <access token>`.
@@ -128,6 +130,26 @@ Run the tests with `python manage.py test listings`.
 
 Run the tests with `python manage.py test buyers`.
 
+## Buyer requirements API (`requirements` app)
+
+Buyers post what they need; farmers send offers. Farmers never see the buyer's number.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /api/requirements/` | buyer | `{category, variety, quantity, unit, price?, neededBy, state, district, note?}`. Live at once. `409 too_many_open` past `MAX_OPEN_REQUIREMENTS` (10) open ones; 30 a day (`requirement_post` throttle) |
+| `GET /api/requirements/?category=&state=&district=&q=` | farmer | open requirements (needed-by date not passed): the farmer's own crops first, then their district, then newest |
+| `GET /api/requirements/mine/` | buyer | the buyer's requirements with offer counts |
+| `GET /api/requirements/offers/` | farmer | requirements the farmer sent an offer to |
+| `GET /api/requirements/<id>/` | buyer (owner) / farmer | the owner also gets every active offer; a farmer gets `myOffer`. Hidden ones are 404 for farmers |
+| `PATCH /api/requirements/<id>/` | buyer (owner) | change fields, or `{status: open\|closed}`. `409 hidden` when staff hid it, `409 date_passed` to reopen with an old date |
+| `PUT` / `DELETE /api/requirements/<id>/offer/` | farmer | send or change `{price, quantity, listingId?, message?}` (one per farmer) / withdraw |
+| `POST /api/requirements/<id>/offers/<offerId>/unlock/` | buyer (owner) | the offering farmer's number, same rules as a listing unlock: 1 credit, free while already visible (15 days), `402 no_credits` |
+
+- **Expiry:** a requirement leaves the farmers' list the day after its needed-by date (shown as `expired`). The buyer can change the date to put it live again.
+- **Staff** can hide a requirement with a reason; the buyer sees the reason and cannot reopen it.
+
+Run the tests with `python manage.py test requirements`.
+
 ## Admin panel API (`adminpanel` app)
 
 Used by the React admin panel (`/admin`). Every endpoint needs a **staff** account (signed in with `POST /api/auth/admin/login/`); the ones marked *Super Admin* also need `is_superuser`. Unlike the public API these responses include phone numbers.
@@ -137,19 +159,22 @@ Used by the React admin panel (`/admin`). Every endpoint needs a **staff** accou
 | `GET /api/admin/stats/` | staff | dashboard totals, today, the last 30 days per day, top crops and districts |
 | `GET /api/admin/search/?q=` | staff | up to 6 farmers/buyers and 6 listings (header search) |
 | `GET /api/admin/users/?role=&status=&q=` | staff | farmers and buyers with listing, unlock and credit counts |
-| `GET /api/admin/users/<id>/` | staff | one user with their listings, unlocks, credit history and staff activity |
+| `GET /api/admin/users/<id>/` | staff | one user with their listings, unlocks, credit history, requirements or offers, and staff activity |
 | `POST` / `DELETE /api/admin/users/<id>/block/` | Super Admin | block `{reason}` (signs them out everywhere; OTP login refused) / unblock |
 | `POST /api/admin/users/<id>/credits/` | Super Admin | `{change, note}`: add or remove a buyer's contact credits |
 | `GET /api/admin/listings/?status=&owner=&q=` | staff | every listing, including ones farmers deleted |
 | `GET /api/admin/listings/<id>/` | staff | one listing with the buyers who unlocked from it and staff activity |
 | `POST /api/admin/listings/status/` | staff | `{ids, status, reason}`: make live, hide, mark sold, reject (reason required) or delete. Deleted listings are skipped |
+| `GET /api/admin/requirements/?status=open\|expired\|closed\|hidden&buyer=&q=` | staff | every buyer requirement with offer and unlock counts |
+| `GET /api/admin/requirements/<id>/` | staff | one requirement with every offer (withdrawn too), numbers unlocked from it and staff activity |
+| `POST /api/admin/requirements/status/` | staff | `{ids, status: open\|closed\|hidden, reason}`: reopen, close or hide (reason required) |
 | `GET /api/admin/unlocks/`, `GET /api/admin/credits/` | staff | connections and credit history |
 | `GET /api/admin/plans/` | staff | contact packs and boost plans from settings, with how many were bought |
 | `GET /api/admin/staff/` | staff | staff accounts |
 | `POST /api/admin/staff/`, `PATCH /api/admin/staff/<id>/` | Super Admin | add `{name, email, phone, password, isSuperuser}` / change name, role, password or active. Not your own account |
 | `GET /api/admin/activity/` | staff | recent staff actions |
 
-- **Activity log:** every block, credit change, listing status change and staff change is saved with who did it (`adminpanel.Activity`, read-only in Django admin).
+- **Activity log:** every block, credit change, listing or requirement status change and staff change is saved with who did it (`adminpanel.Activity`, read-only in Django admin).
 - **Lists** are paged: `?page=` and `?pageSize=` (up to 500).
 - **Listings go live at once.** Staff hide or reject them afterwards; a farmer who edits a rejected listing puts it live again.
 
@@ -164,6 +189,7 @@ backend/
   accounts/    users, OTP sign-up / login, tokens (see above)
   listings/    crop listings and their photos (see above)
   buyers/      contact credits, unlocked numbers, saved listings (see above)
+  requirements/ buyer requirements and farmers' offers (see above)
   adminpanel/  admin panel API and staff activity log (see above)
   media/       uploaded photos (development only, not committed)
   scripts/     setup-wsl-services.sh

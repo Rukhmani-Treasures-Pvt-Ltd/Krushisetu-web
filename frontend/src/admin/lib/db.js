@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { seed } from './seed.js'
 
-// Local store for the admin sections not yet connected to the server (requirements, analytics,
-// reports, notifications, content, support). It starts empty and is kept in this browser's
+// Local store for the admin sections not yet connected to the server (analytics, reports,
+// notifications, content, support; their requirement charts read `requirements` here). It starts empty and is kept in this browser's
 // IndexedDB, so records added there survive a reload. The Django API replaces it later.
 const NAME = 'krushisetu-admin'
 const VERSION = 3 // 3: the old sample records are dropped; every section starts empty

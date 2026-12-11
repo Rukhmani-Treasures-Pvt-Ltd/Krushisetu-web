@@ -1,4 +1,4 @@
-import { ChevronRight, Package, Plus, Zap } from 'lucide-react'
+import { ChevronRight, ClipboardList, Package, Plus, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import MyListingCard, { EmptyListings, ListingsStatus } from '../../components/MyListingCard.jsx'
 import { useMyListings } from '../../lib/cropListings.js'
@@ -8,6 +8,7 @@ const actions = [
   { key: 'sellYourCrop', href: '/sell', icon: Plus, color: 'bg-primary shadow-primary/30' },
   { key: 'myListings', href: '/my-listings', icon: Package, color: 'bg-blue-500 shadow-blue-500/30' },
   { key: 'boostPlans', href: '/boost', icon: Zap, color: 'bg-amber-500 shadow-amber-500/30' },
+  { key: 'buyerRequirements', href: '/requirements', icon: ClipboardList, color: 'bg-violet-500 shadow-violet-500/30' },
 ]
 
 // Home page for a signed-in farmer.
@@ -21,7 +22,7 @@ function DashboardPage({ account }) {
         <h1 className="animate-fade-up text-3xl font-bold tracking-tight text-foreground md:text-4xl">{t.dashboard.welcome(account.name.split(' ')[0])}</h1>
         <p className="mt-1 animate-fade-up text-muted [animation-delay:60ms]">{t.dashboard.manage}</p>
 
-        <div className="mt-8 grid grid-cols-3 gap-2.5 sm:gap-4">
+        <div className="mt-8 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
           {actions.map(({ key, href, icon: Icon, color }, i) => (
             <Link
               key={key}

@@ -1,7 +1,7 @@
-import { AlertTriangle, Loader2, Sprout } from 'lucide-react'
+import { AlertTriangle, ClipboardList, Loader2, Sprout } from 'lucide-react'
 import { Link } from 'react-router'
 import { date } from '../lib/format.js'
-import { categoryLabel, listingPath, userPath } from '../lib/live.js'
+import { categoryLabel, listingPath, requirementPath, userPath } from '../lib/live.js'
 import { problem } from '../lib/server.js'
 import { Avatar, Button, Empty } from './basics.jsx'
 
@@ -86,6 +86,22 @@ export function ListingCell({ listing }) {
         <span className="block font-semibold text-gray-900">{listing.title}</span>
         <span className="block text-xs text-gray-500">
           {categoryLabel(listing.category)} · #{listing.id}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+export function RequirementCell({ requirement }) {
+  return (
+    <Link to={requirementPath(requirement)} className="flex items-center gap-2.5 hover:[&_.font-semibold]:text-green-700 hover:[&_.font-semibold]:underline">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-violet-50 text-violet-700">
+        <ClipboardList className="size-4" aria-hidden="true" />
+      </span>
+      <span className="leading-tight">
+        <span className="block font-semibold text-gray-900">{requirement.title}</span>
+        <span className="block text-xs text-gray-500">
+          {categoryLabel(requirement.category)} · #{requirement.id}
         </span>
       </span>
     </Link>

@@ -1,5 +1,5 @@
 // Labels and actions for the admin pages that run on the live database (Django /api/admin/).
-import { Ban, CheckCircle2, EyeOff, ShoppingCart, Trash2 } from 'lucide-react'
+import { Ban, CheckCircle2, EyeOff, Lock, ShoppingCart, Trash2 } from 'lucide-react'
 import { sellCategories, units } from '../../data/sellOptions.js'
 import { confirmAction } from './confirm.js'
 import { problem, refresh, send } from './server.js'
@@ -125,4 +125,47 @@ export async function setStaffActive(member, active) {
   })
   if (ok === false) return null
   return run(() => send(`/admin/staff/${member.id}/`, { isActive: active }, 'PATCH'), () => `${member.name} ${active ? 'activated' : 'deactivated'}`)
+}
+
+// ---------- buyer requirements ----------
+
+export const requirementStatusLabels = { open: 'Open', expired: 'Expired', closed: 'Closed', hidden: 'Hidden' }
+export const requirementPath = (requirement) => `/admin/requirements/${requirement.id}`
+
+// What staff can do from a requirement's status. An expired one is still "open" in the database,
+// so it can be closed or hidden but not reopened.
+export function requirementChoices(requirement) {
+  return [
+    requirement.status !== 'open' && requirement.status !== 'expired' && { status: 'open', label: 'Reopen', icon: CheckCircle2 },
+    requirement.status !== 'closed' && { status: 'closed', label: 'Close', icon: Lock },
+    requirement.status !== 'hidden' && { status: 'hidden', label: 'Hide', icon: EyeOff, danger: true },
+  ].filter(Boolean)
+}
+
+const REQUIREMENT_ACTIONS = {
+  open: { verb: 'Reopen', done: 'reopened', text: 'Farmers can see it and send offers again until the needed-by date.' },
+  closed: { verb: 'Close', done: 'closed', text: 'Farmers stop seeing it. The buyer can reopen it.' },
+  hidden: { verb: 'Hide', done: 'hidden', text: 'Farmers stop seeing it and the buyer cannot reopen it. The buyer sees your reason.' },
+}
+
+// Changes the status of one or more requirements: [{ id, title }].
+export async function changeRequirementStatus(rows, status) {
+  const { verb, done, text } = REQUIREMENT_ACTIONS[status]
+  const one = rows.length === 1
+  const name = one ? `“${rows[0].title}” (#${rows[0].id})` : `${rows.length} requirements`
+  const reason = await confirmAction({
+    title: `${verb} ${name}?`,
+    text,
+    danger: status === 'hidden',
+    confirmLabel: verb,
+    reason: status === 'hidden' ? 'Reason (the buyer sees this)' : undefined,
+  })
+  if (reason === false) return null
+  return run(
+    () => send('/admin/requirements/status/', { ids: rows.map((r) => Number(r.id)), status, reason }),
+    ({ updated, skipped }) => {
+      const count = updated.length === 1 && one ? name : `${updated.length} requirement${updated.length === 1 ? '' : 's'}`
+      return `${count} ${done}${skipped.length ? ` (${skipped.length} skipped: already ${requirementStatusLabels[status].toLowerCase()})` : ''}`
+    },
+  )
 }

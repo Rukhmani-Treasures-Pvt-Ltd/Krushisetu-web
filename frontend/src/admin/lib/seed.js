@@ -1,5 +1,5 @@
 // The starting (empty) store for the admin sections that are not connected to the server yet:
-// buyer requirements, analytics, reports, notifications, content and support. Their pages are
+// analytics, reports, notifications, content and support. Their pages are
 // ready; records appear here once they are added, and later come from the Django API instead.
 export function seed(now = Date.now()) {
   return {

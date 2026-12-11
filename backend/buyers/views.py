@@ -16,7 +16,7 @@ from listings.models import Listing
 from listings.serializers import ListingSerializer
 from listings.views import with_details
 
-from .credits import change_credits, locked_user
+from .credits import NoCredits, change_credits, locked_user
 from .models import ContactUnlock, CreditEntry, SavedListing
 from .serializers import ContactSerializer
 
@@ -61,6 +61,29 @@ class BuyPackView(APIView):
         return Response({'credits': entry.balance_after, 'added': pack['contacts']})
 
 
+def unlock_farmer(buyer_id, farmer, *, category, variety, listing=None, requirement=None):
+    """Gets a farmer's number for a buyer. Costs 1 credit, unless an earlier unlock of the same
+    farmer is still visible (CONTACT_VISIBLE_DAYS). Returns (unlock, credits_left, charged).
+    Raises NoCredits. Call inside transaction.atomic(): the buyer row is locked."""
+    buyer = locked_user(buyer_id)  # one unlock at a time per buyer
+    unlock = ContactUnlock.objects.visible().filter(buyer=buyer, farmer=farmer).first()
+    if unlock is not None:
+        return unlock, buyer.contact_credits, False
+    if buyer.contact_credits < 1:
+        raise NoCredits
+    note = f'Requirement {requirement.pk}' if requirement else f'Listing {listing.pk}'
+    entry = change_credits(buyer.pk, -1, CreditEntry.Reason.UNLOCK, note=note)
+    unlock = ContactUnlock.objects.create(
+        buyer=buyer, farmer=farmer, listing=listing, requirement=requirement, farmer_name=farmer.name, phone=farmer.phone,
+        crop_category=category, crop_variety=variety,
+    )
+    return unlock, entry.balance_after, True
+
+
+def no_credits():
+    return error('no_credits', 'Buy a contact pack to see this number.', status.HTTP_402_PAYMENT_REQUIRED)
+
+
 class UnlockView(APIView):
     """POST: get the farmer's number for an active listing. Costs 1 credit; for the next
     CONTACT_VISIBLE_DAYS every listing by the same farmer shows the number for free. After
@@ -75,21 +98,13 @@ class UnlockView(APIView):
         if listing.status != Listing.Status.ACTIVE:
             return error('listing_not_active', 'This listing is no longer available.')
 
-        with transaction.atomic():
-            buyer = locked_user(request.user.pk)  # one unlock at a time per buyer
-            unlock = ContactUnlock.objects.visible().filter(buyer=buyer, farmer_id=listing.owner_id).first()
-            charged = unlock is None
-            credits = buyer.contact_credits
-            if charged:
-                if credits < 1:
-                    return error('no_credits', 'Buy a contact pack to see this number.', status.HTTP_402_PAYMENT_REQUIRED)
-                entry = change_credits(buyer.pk, -1, CreditEntry.Reason.UNLOCK, note=f'Listing {listing.pk}')
-                credits = entry.balance_after
-                farmer = listing.owner
-                unlock = ContactUnlock.objects.create(
-                    buyer=buyer, farmer=farmer, listing=listing, farmer_name=farmer.name, phone=farmer.phone,
-                    crop_category=listing.category, crop_variety=listing.variety,
+        try:
+            with transaction.atomic():
+                unlock, credits, charged = unlock_farmer(
+                    request.user.pk, listing.owner, category=listing.category, variety=listing.variety, listing=listing
                 )
+        except NoCredits:
+            return no_credits()
         return Response({'contact': ContactSerializer(unlock).data, 'credits': credits, 'charged': charged})
 
 

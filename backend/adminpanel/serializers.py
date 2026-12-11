@@ -8,6 +8,7 @@ from accounts.models import User
 from accounts.serializers import PhoneField, TrimmedChar
 from buyers.models import ContactUnlock, CreditEntry
 from listings.models import Listing
+from requirements.models import Offer, Requirement
 
 from .models import Activity
 
@@ -91,10 +92,11 @@ class AdminUnlockSerializer(serializers.ModelSerializer):
     createdAt = serializers.DateTimeField(source='created_at')
     expiresAt = serializers.DateTimeField(source='expires_at')
     visible = serializers.BooleanField(source='is_visible')
+    requirementId = serializers.IntegerField(source='requirement_id')
 
     class Meta:
         model = ContactUnlock
-        fields = ['id', 'buyer', 'farmer', 'listing', 'category', 'variety', 'createdAt', 'expiresAt', 'visible']
+        fields = ['id', 'buyer', 'farmer', 'listing', 'category', 'variety', 'createdAt', 'expiresAt', 'visible', 'requirementId']
         read_only_fields = fields
 
     def get_buyer(self, unlock):
@@ -152,6 +154,58 @@ class StaffMemberSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AdminOfferSerializer(serializers.ModelSerializer):
+    requirement = serializers.SerializerMethodField()
+    farmer = serializers.SerializerMethodField()
+    listing = serializers.SerializerMethodField()
+    price = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
+    createdAt = serializers.DateTimeField(source='created_at')
+    updatedAt = serializers.DateTimeField(source='updated_at')
+
+    class Meta:
+        model = Offer
+        fields = ['id', 'requirement', 'farmer', 'listing', 'price', 'quantity', 'message', 'status', 'createdAt', 'updatedAt']
+        read_only_fields = fields
+
+    def get_requirement(self, offer):
+        r = offer.requirement
+        return {'id': r.id, 'title': r.title, 'category': r.category, 'unit': r.unit, 'status': r.shown_status}
+
+    def get_farmer(self, offer):
+        return person(offer.farmer)
+
+    def get_listing(self, offer):
+        listing = offer.listing
+        return {'id': listing.id, 'title': listing.title, 'status': listing.status} if listing else None
+
+
+class AdminRequirementSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(read_only=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
+    price = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False, allow_null=True)
+    neededBy = serializers.DateField(source='needed_by')
+    status = serializers.CharField(source='shown_status')
+    hideReason = serializers.CharField(source='hide_reason')
+    buyer = serializers.SerializerMethodField()
+    offers = serializers.IntegerField(source='offer_count', default=0)
+    contacts = serializers.IntegerField(source='unlock_count', default=0)
+    createdAt = serializers.DateTimeField(source='created_at')
+    updatedAt = serializers.DateTimeField(source='updated_at')
+    closedAt = serializers.DateTimeField(source='closed_at')
+
+    class Meta:
+        model = Requirement
+        fields = [
+            'id', 'title', 'category', 'variety', 'quantity', 'unit', 'price', 'neededBy', 'state', 'district', 'note',
+            'status', 'hideReason', 'buyer', 'offers', 'contacts', 'createdAt', 'updatedAt', 'closedAt',
+        ]
+        read_only_fields = fields
+
+    def get_buyer(self, requirement):
+        return person(requirement.buyer)
+
+
 # ---------- input ----------
 
 class ReasonSerializer(serializers.Serializer):
@@ -168,6 +222,17 @@ class ListingStatusSerializer(serializers.Serializer):
     def validate(self, data):
         if data['status'] == Listing.Status.REJECTED and len(data['reason']) < 3:
             raise serializers.ValidationError({'reason': 'Tell the farmer why the listing is rejected.'})
+        return data
+
+
+class RequirementStatusSerializer(serializers.Serializer):
+    ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=1, max_length=200)
+    status = serializers.ChoiceField(choices=Requirement.Status.choices)
+    reason = TrimmedChar(max_length=200, required=False, allow_blank=True, default='')
+
+    def validate(self, data):
+        if data['status'] == Requirement.Status.HIDDEN and len(data['reason']) < 3:
+            raise serializers.ValidationError({'reason': 'Tell the buyer why the requirement is hidden.'})
         return data
 
 

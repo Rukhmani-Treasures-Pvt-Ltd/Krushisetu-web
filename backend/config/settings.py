@@ -27,6 +27,15 @@ def env_bool(name, default):
 SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 DEBUG = os.environ.get('DJANGO_DEBUG', 'False').lower() in ('1', 'true', 'yes')
 ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
+if DEBUG:
+    # Development only: phones on the same Wi-Fi open the React app at this computer's network
+    # address, and Vite passes their API calls on with that address as the host.
+    import socket
+
+    try:
+        ALLOWED_HOSTS += [ip for ip in socket.gethostbyname_ex(socket.gethostname())[2] if not ip.startswith('127.')]
+    except OSError:
+        pass
 
 
 # Application definition
@@ -48,6 +57,7 @@ INSTALLED_APPS = [
     'listings',
     'buyers',
     'adminpanel',
+    'requirements',
 ]
 
 MIDDLEWARE = [
@@ -164,6 +174,7 @@ REST_FRAMEWORK = {
         'listing_create': '30/day',   # per farmer
         'listing_view': '300/hour',   # per IP
         'contact_unlock': '60/hour',  # per buyer
+        'requirement_post': '30/day',  # per buyer
     },
 }
 
@@ -214,6 +225,9 @@ CONTACT_PACKS = {
 # How long an unlocked farmer number stays with the buyer. After that it is hidden and
 # seeing it again costs another credit. The website text also says 15 days (frontend/src/i18n/buyer.js).
 CONTACT_VISIBLE_DAYS = 15
+
+# Buyer requirements: how many each buyer can have open at once.
+MAX_OPEN_REQUIREMENTS = 10
 
 # Boost plans: hours each plan adds (free while PAYMENTS_TEST_MODE is on).
 BOOST_PLANS = {'quick': 15, 'day': 30, 'weekend': 72}

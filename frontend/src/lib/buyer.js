@@ -103,13 +103,20 @@ export const findContact = (contacts, listing) =>
 
 // Spends 1 credit (unless this farmer's number is still visible) and returns the contact. Throws ApiError ('no_credits').
 export async function unlockContact(listing) {
-  const { contact, credits } = await api(`/listings/${listing.id}/unlock/`, { method: 'POST' })
+  return rememberUnlock(await api(`/listings/${listing.id}/unlock/`, { method: 'POST' }))
+}
+
+// After any unlock ({contact, credits} from the API): update the balance and the contacts list.
+export function rememberUnlock({ contact, credits }) {
   updateAccount({ contactCredits: credits })
   // An expired unlock of the same farmer is replaced by the new one.
   const others = state.contacts.items.filter(({ id, farmerId }) => id !== contact.id && farmerId !== contact.farmerId)
   update({ contacts: { ...state.contacts, items: [contact, ...others] } })
   return contact
 }
+
+// The buyer's visible contact for a farmer, if any.
+export const contactFor = (contacts, farmerId) => contacts.find((contact) => contact.farmerId === farmerId && isVisible(contact)) ?? null
 
 // ---------- saved listings ----------
 

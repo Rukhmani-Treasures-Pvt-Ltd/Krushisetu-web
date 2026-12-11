@@ -1,6 +1,8 @@
 // Talks to the Django API. Sends the access token, renews it with the refresh token when it
 // expires, and turns failures into ApiError with the server's `code` (e.g. 'otp_wrong').
-const BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api').replace(/\/$/, '')
+// Default: /api on the same address as the app (Vite passes it on to Django, see vite.config.js),
+// so the site also works from other devices on the network.
+const BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
 
 export class ApiError extends Error {
   constructor(status, body) {

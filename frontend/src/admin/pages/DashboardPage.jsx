@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Ban, Coins, Handshake, IndianRupee, Leaf, Sprout, Store, Tractor, UserPlus } from 'lucide-react'
+import { Ban, ClipboardList, Coins, Handshake, IndianRupee, Leaf, Sprout, Store, Tractor, UserPlus } from 'lucide-react'
 import { Link } from 'react-router'
 import { SERIES } from '../lib/chartColors.js'
 import { change, fmt, inr, shortDate } from '../lib/format.js'
@@ -65,6 +65,10 @@ export default function DashboardPage() {
     { label: 'Live Listings', value: fmt(stats.listings.active), icon: Sprout, tone: 'teal', to: '/admin/listings?tab=active' },
     { label: 'Connections', value: fmt(stats.unlocks), icon: Handshake, tone: 'violet', to: '/admin/connections', hint: 'numbers unlocked' },
     {
+      label: 'Open Requirements', value: fmt(stats.requirements?.open ?? 0), icon: ClipboardList, tone: 'amber', to: '/admin/requirements?tab=open',
+      hint: `${fmt(stats.requirements?.total ?? 0)} posted in all`,
+    },
+    {
       label: 'Money Received', value: inr(stats.packs.revenue), icon: IndianRupee, tone: 'orange', to: '/admin/transactions',
       hint: stats.testMode ? `test mode · ${fmt(stats.packs.creditsSold)} credits given` : `${fmt(stats.packs.creditsSold)} credits sold`,
     },
@@ -74,6 +78,7 @@ export default function DashboardPage() {
     { label: 'New Buyers Today', key: 'buyers', icon: UserPlus, tone: 'blue', to: '/admin/buyers?range=today&filters=1' },
     { label: 'New Listings Today', key: 'listings', icon: Leaf, tone: 'teal', to: '/admin/listings?range=today&filters=1' },
     { label: 'Connections Today', key: 'unlocks', icon: Handshake, tone: 'violet', to: '/admin/connections?range=today&filters=1' },
+    { label: 'Requirements Today', key: 'requirements', icon: ClipboardList, tone: 'amber', to: '/admin/requirements?range=today&filters=1' },
   ]
 
   return (
@@ -85,12 +90,12 @@ export default function DashboardPage() {
         </Notice>
       )}
 
-      <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {totals.map((card) => (
           <StatCard key={card.label} {...card} />
         ))}
       </div>
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {todayCards.map(({ key, ...card }) => (
           <StatCard key={key} {...card} value={fmt(today[key])} delta={change(today[key], yesterday[key])} deltaLabel="vs yesterday" />
         ))}

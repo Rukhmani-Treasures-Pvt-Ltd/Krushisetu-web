@@ -16,7 +16,6 @@ import TransactionsList from './pages/transactions/TransactionsList.jsx'
 import StaffPage from './pages/staff/StaffPage.jsx'
 import AnalyticsPage from './pages/analytics/AnalyticsPage.jsx'
 import RequirementDetail from './pages/requirements/RequirementDetail.jsx'
-import RequirementForm from './pages/requirements/RequirementForm.jsx'
 import RequirementsList from './pages/requirements/RequirementsList.jsx'
 import CustomReport from './pages/reports/CustomReport.jsx'
 import ReportPage from './pages/reports/ReportPage.jsx'
@@ -52,9 +51,9 @@ function NotFound() {
   )
 }
 
-// Dashboard, farmers, buyers, listings, connections, transactions, plans and staff read the live
-// database (Django /api/admin/). Requirements, analytics, reports, notifications, content and
-// support are ready but not connected yet: they use an empty local store (lib/db.js).
+// Dashboard, farmers, buyers, listings, connections, transactions, plans, staff and buyer
+// requirements read the live database (Django /api/admin/). Analytics, reports, notifications,
+// content and support are ready but not connected yet: they use an empty local store (lib/db.js).
 export default function AdminApp() {
   const ready = useDbReady()
   if (!ready)
@@ -84,10 +83,7 @@ export default function AdminApp() {
 
         {/* Not connected to the server yet */}
         <Route path="requirements" element={<RequirementsList />} />
-        <Route path="requirements/new" element={<RequirementForm key="new" />} />
-        <Route path="requirements/analytics" element={<AnalyticsPage section="requirements" crumbs={[['Dashboard', '/admin'], ['Buyer Requirements', '/admin/requirements'], ['Analytics']]} />} />
         <Route path="requirements/:id" element={<RequirementDetail />} />
-        <Route path="requirements/:id/edit" element={<RequirementForm key="edit" />} />
         <Route path="reports" element={<ReportsOverview />} />
         <Route path="reports/custom" element={<CustomReport />} />
         {['users', 'crops', 'transactions', 'revenue', 'subscriptions', 'connections', 'requirements'].map((type) => (

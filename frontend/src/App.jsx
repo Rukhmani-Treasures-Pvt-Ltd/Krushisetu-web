@@ -17,12 +17,17 @@ import RolePage from './pages/auth/RolePage.jsx'
 import SignupDonePage from './pages/auth/SignupDonePage.jsx'
 import SignupFormPage from './pages/auth/SignupFormPage.jsx'
 import BuyerHomePage from './pages/buyer/BuyerHomePage.jsx'
+import BuyerRequirementPage from './pages/buyer/BuyerRequirementPage.jsx'
 import ContactsPage from './pages/buyer/ContactsPage.jsx'
+import MyRequirementsPage from './pages/buyer/MyRequirementsPage.jsx'
 import PlansPage from './pages/buyer/PlansPage.jsx'
+import RequirementFormPage from './pages/buyer/RequirementFormPage.jsx'
 import BoostPage from './pages/farmer/BoostPage.jsx'
 import DashboardPage from './pages/farmer/DashboardPage.jsx'
+import FarmerRequirementPage from './pages/farmer/FarmerRequirementPage.jsx'
 import MyListingsPage from './pages/farmer/MyListingsPage.jsx'
 import PublishedPage from './pages/farmer/PublishedPage.jsx'
+import RequirementsBoardPage from './pages/farmer/RequirementsBoardPage.jsx'
 import SellPage from './pages/farmer/SellPage.jsx'
 
 // Each page fades in when the path changes.
@@ -78,6 +83,15 @@ function SignedInOnly({ page: Page }) {
   return <Page account={account} />
 }
 
+// One address, a buyer page and a farmer page (buyer requirements).
+function ByRole({ buyer: Buyer, farmer: Farmer }) {
+  const account = useAccount()
+  if (!account) return <Navigate to={chooseLanguageFirst('/login')} replace />
+  if (account.role === 'buyer') return <Buyer account={account} />
+  if (account.role === 'farmer') return <Farmer account={account} />
+  return <Navigate to="/" replace />
+}
+
 // Explore is for buyers and visitors; farmers are sent to their dashboard.
 function ExploreRoute() {
   const account = useAccount()
@@ -119,6 +133,10 @@ const router = createBrowserRouter([
       { path: '/explore', element: <ExploreRoute /> },
       { path: '/plans', element: <BuyerOnly page={PlansPage} /> },
       { path: '/contacts', element: <BuyerOnly page={ContactsPage} /> },
+      { path: '/requirements', element: <ByRole buyer={MyRequirementsPage} farmer={RequirementsBoardPage} /> },
+      { path: '/requirements/new', element: <BuyerOnly page={RequirementFormPage} /> },
+      { path: '/requirements/:id/edit', element: <BuyerOnly page={RequirementFormPage} /> },
+      { path: '/requirements/:id', element: <ByRole buyer={BuyerRequirementPage} farmer={FarmerRequirementPage} /> },
       { path: '/profile', element: <SignedInOnly page={ProfilePage} /> },
       { path: '/privacy', element: <PolicyPage kind="privacy" /> },
       { path: '/terms', element: <PolicyPage kind="terms" /> },

@@ -1,114 +1,103 @@
-import { useState } from 'react'
-import { CheckCircle2, Clock, Eye, Lock, MoreHorizontal, Pencil, RefreshCw, ShoppingBasket, Star, Timer, Trash2 } from 'lucide-react'
-import { useDb } from '../../lib/db.js'
-import { cropName } from '../../lib/derive.js'
-import { date, DAY, fmt, inr } from '../../lib/format.js'
-import { deleteRequirement, setRequirementStatus } from '../../lib/listingActions.js'
-import { cropCategories, crops, districtNames, grades } from '../../lib/reference.js'
-import { Pill, StatusBadge } from '../../ui/Badge.jsx'
-import { CropCell, PersonCell } from '../../ui/cells.jsx'
+import { CheckCircle2, Clock, EyeOff, Eye, Lock, MoreHorizontal, ShoppingBasket } from 'lucide-react'
+import { date, fmt, inr } from '../../lib/format.js'
+import {
+  categoryLabel, categoryOptions, changeRequirementStatus, requirementChoices, requirementPath, requirementStatusLabels, unitLabel,
+} from '../../lib/live.js'
+import { useRows } from '../../lib/server.js'
+import { StatusBadge } from '../../ui/Badge.jsx'
+import { MoreNote, RequirementCell, UserCell } from '../../ui/Live.jsx'
 import { ListPage } from '../../ui/ListPage.jsx'
 import { Menu } from '../../ui/Overlay.jsx'
 import { StatCard, StatGrid } from '../../ui/StatCard.jsx'
+import { tableEmpty } from '../../ui/tableEmpty.jsx'
 
-const statuses = [['open', 'Open'], ['matched', 'Matched'], ['in_progress', 'In Progress'], ['closed', 'Closed']]
-
-function rowMenu(q) {
+function rowMenu(requirement) {
   return (
     <Menu
-      label={`Actions for ${q.id}`}
+      label={`Actions for requirement ${requirement.id}`}
       trigger={<MoreHorizontal className="size-4" aria-hidden="true" />}
       items={[
-        { label: 'View Details', icon: Eye, to: `/admin/requirements/${q.id}` },
-        { label: 'Match Farmers', icon: CheckCircle2, to: `/admin/requirements/${q.id}?tab=match` },
-        { label: 'Edit', icon: Pencil, to: `/admin/requirements/${q.id}/edit` },
-        q.status !== 'closed' ? { label: 'Close Requirement', icon: Lock, onClick: () => setRequirementStatus([q.id], 'closed') } : { label: 'Reopen', icon: RefreshCw, onClick: () => setRequirementStatus([q.id], 'open') },
+        { label: 'View Details', icon: Eye, to: requirementPath(requirement) },
         { divider: true },
-        { label: 'Delete', icon: Trash2, danger: true, onClick: () => deleteRequirement(q) },
+        ...requirementChoices(requirement).map((choice) => ({ ...choice, onClick: () => changeRequirementStatus([requirement], choice.status) })),
       ]}
     />
   )
 }
 
 export default function RequirementsList() {
-  const db = useDb()
-  const people = new Map(db.users.map((u) => [u.id, u]))
-  const rows = [...db.requirements].reverse()
-  const count = (s) => db.requirements.filter((q) => q.status === s).length
-  const [{ today, in7 }] = useState(() => ({ today: new Date().toISOString().slice(0, 10), in7: new Date(Date.now() + 7 * DAY).toISOString().slice(0, 10) }))
+  const result = useRows('/admin/requirements/')
+  const { rows } = result
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const pick = (ids) => ids.map((id) => byId.get(id)).filter(Boolean)
+  const count = (status) => rows.filter((r) => r.status === status).length
+  const districts = [...new Set(rows.map((r) => r.district).filter(Boolean))].sort()
+
+  const columns = [
+    { key: 'requirement', label: 'Requirement', render: (r) => <RequirementCell requirement={r} />, sort: (r) => r.title.toLowerCase(), csv: (r) => r.title },
+    { key: 'qty', label: 'Quantity', align: 'right', render: (r) => `${fmt(r.quantity)} ${unitLabel(r.unit)}`, sort: (r) => r.quantity, csv: (r) => `${r.quantity} ${unitLabel(r.unit)}` },
+    {
+      key: 'price', label: 'Expected Price', align: 'right', sort: (r) => r.price ?? -1, csv: (r) => r.price ?? '',
+      render: (r) => (r.price == null ? <span className="text-gray-500">Open</span> : `${inr(r.price)}/${unitLabel(r.unit)}`),
+    },
+    { key: 'buyer', label: 'Buyer', render: (r) => <UserCell user={r.buyer} />, sort: (r) => r.buyer?.name ?? '', csv: (r) => r.buyer?.name },
+    { key: 'district', label: 'District', render: (r) => r.district || '—', sort: (r) => r.district },
+    { key: 'neededBy', label: 'Needed By', render: (r) => date(r.neededBy), sort: (r) => r.neededBy, csv: (r) => r.neededBy },
+    {
+      key: 'status', label: 'Status', sort: (r) => r.status, csv: (r) => requirementStatusLabels[r.status],
+      render: (r) => <StatusBadge status={r.status} label={requirementStatusLabels[r.status]} />,
+    },
+    { key: 'offers', label: 'Offers', align: 'right', render: (r) => fmt(r.offers), sort: (r) => r.offers },
+    { key: 'contacts', label: 'Contacts', align: 'right', render: (r) => fmt(r.contacts), sort: (r) => r.contacts },
+    { key: 'createdAt', label: 'Posted', render: (r) => date(r.createdAt), sort: (r) => r.createdAt, csv: (r) => date(r.createdAt) },
+    { key: 'actions', label: 'Actions', render: rowMenu, csv: false },
+  ]
 
   return (
     <ListPage
       title="Buyer Requirements"
-      subtitle="View and manage all crop purchase requirements from buyers."
+      subtitle="Buyers post what they need and farmers send offers. Requirements go live at once; hide any that break the rules."
       crumbs={[['Dashboard', '/admin'], ['Buyer Requirements']]}
-      addTo="/admin/requirements/new"
-      addLabel="Add Requirement"
       noun="requirements"
       exportName="buyer-requirements"
       rows={rows}
       dateField="createdAt"
+      initialSort={{ key: 'createdAt', dir: 'desc' }}
+      empty={tableEmpty(result, 'requirements')}
+      before={<MoreNote more={result.more} />}
+      tabs={[
+        { id: 'all', label: 'All' },
+        { id: 'open', label: 'Open', match: (r) => r.status === 'open' },
+        { id: 'expired', label: 'Expired', match: (r) => r.status === 'expired' },
+        { id: 'closed', label: 'Closed', match: (r) => r.status === 'closed' },
+        { id: 'hidden', label: 'Hidden', match: (r) => r.status === 'hidden' },
+      ]}
       stats={
         <StatGrid className="sm:grid-cols-2 lg:grid-cols-5">
-          <StatCard label="Total Requirements" value={fmt(db.requirements.length)} icon={ShoppingBasket} />
-          <StatCard label="Open" value={fmt(count('open'))} icon={Clock} tone="amber" to="/admin/requirements?status=open" />
-          <StatCard label="Matched" value={fmt(count('matched'))} icon={CheckCircle2} tone="teal" to="/admin/requirements?status=matched" />
-          <StatCard label="In Progress" value={fmt(count('in_progress'))} icon={RefreshCw} tone="blue" to="/admin/requirements?status=in_progress" />
-          <StatCard label="Closed" value={fmt(count('closed'))} icon={Lock} tone="violet" to="/admin/requirements?status=closed" />
+          <StatCard label="All Requirements" value={fmt(rows.length)} icon={ShoppingBasket} />
+          <StatCard label="Open" value={fmt(count('open'))} icon={CheckCircle2} tone="teal" to="?tab=open" />
+          <StatCard label="Expired" value={fmt(count('expired'))} icon={Clock} tone="amber" to="?tab=expired" hint="needed-by date passed" />
+          <StatCard label="Closed" value={fmt(count('closed'))} icon={Lock} tone="blue" to="?tab=closed" />
+          <StatCard label="Hidden" value={fmt(count('hidden'))} icon={EyeOff} tone="violet" to="?tab=hidden" />
         </StatGrid>
       }
-      searchPlaceholder="Search by crop, buyer, company, ID…"
-      searchText={(q) => `${q.id} ${cropName(q.crop)} ${q.variety} ${people.get(q.buyerId)?.name ?? ''} ${people.get(q.buyerId)?.company ?? ''} ${q.district}`}
+      searchPlaceholder="Search crop, variety, buyer, district, requirement number…"
+      searchText={(r) => `${r.id} #${r.id} ${r.title} ${r.variety} ${categoryLabel(r.category)} ${r.buyer?.name ?? ''} ${r.buyer?.phone ?? ''} ${r.district} ${r.state}`}
       filters={[
-        { key: 'crop', label: 'Crop', options: crops.map((c) => [c.id, c.name]), quick: true },
-        { key: 'district', label: 'District', options: districtNames, quick: true },
-        { key: 'status', label: 'Status', options: statuses, quick: true },
-        { key: 'category', label: 'Crop Category', options: cropCategories },
-        { key: 'grade', label: 'Quality', options: grades },
-        { key: 'qty', label: 'Quantity', options: [['0-20', 'Up to 20'], ['20-50', '20 – 50'], ['50-100000', 'Above 50']], match: (q, v) => { const [a, b] = v.split('-').map(Number); return q.quantity > a && q.quantity <= b } },
-        { key: 'due', label: 'Required By', options: [['overdue', 'Date passed'], ['week', 'Within 7 days'], ['later', 'Later']], match: (q, v) => (v === 'overdue' ? q.requiredBy < today : v === 'week' ? q.requiredBy >= today && q.requiredBy <= in7 : q.requiredBy > in7) },
-        { key: 'plan', label: 'Buyer Plan', options: db.plans.map((p) => [p.id, p.name]), match: (q, v) => people.get(q.buyerId)?.planId === v },
-        { key: 'type', label: 'Purchase Type', options: ['One Time', 'Recurring'], match: (q, v) => q.purchaseType === v },
+        { key: 'category', label: 'Crop', options: categoryOptions, quick: true },
+        { key: 'district', label: 'District', options: districts, quick: true },
       ]}
       checks={[
-        { key: 'priority', label: 'High priority only', match: (q) => q.priority },
-        { key: 'responses', label: 'With farmer responses', match: (q) => q.responses.length > 0 },
-        { key: 'unmatched', label: 'Unmatched only', match: (q) => q.status === 'open' },
+        { key: 'offered', label: 'Has offers', match: (r) => r.offers > 0 },
+        { key: 'nooffers', label: 'No offers yet', match: (r) => r.offers === 0 },
+        { key: 'contacted', label: 'Has contacts', match: (r) => r.contacts > 0 },
       ]}
       bulkActions={[
-        { label: 'Close', icon: Lock, onClick: (ids) => setRequirementStatus(ids, 'closed') },
-        { label: 'Reopen', icon: RefreshCw, onClick: (ids) => setRequirementStatus(ids, 'open') },
+        { label: 'Reopen', icon: CheckCircle2, variant: 'outline', onClick: (ids) => changeRequirementStatus(pick(ids), 'open') },
+        { label: 'Close', icon: Lock, onClick: (ids) => changeRequirementStatus(pick(ids), 'closed') },
+        { label: 'Hide', icon: EyeOff, variant: 'danger-outline', onClick: (ids) => changeRequirementStatus(pick(ids), 'hidden') },
       ]}
-      columns={[
-        { key: 'buyer', label: 'Buyer / Company', render: (q) => <PersonCell user={people.get(q.buyerId)} sub={people.get(q.buyerId)?.company} />, csv: (q) => people.get(q.buyerId)?.company },
-        {
-          key: 'crop', label: 'Crop', sort: (q) => cropName(q.crop), csv: (q) => cropName(q.crop),
-          render: (q) => (
-            <span className="flex items-center gap-2">
-              <CropCell crop={q.crop} sub={q.variety} to={`/admin/requirements/${q.id}`} />
-              {q.priority && <Star className="size-3.5 fill-amber-400 text-amber-400" role="img" aria-label="High priority" />}
-            </span>
-          ),
-        },
-        { key: 'qty', label: 'Quantity', render: (q) => `${fmt(q.quantity)} ${q.unit}`, sort: (q) => q.quantity, align: 'right', csv: (q) => `${q.quantity} ${q.unit}` },
-        { key: 'price', label: 'Expected Price', render: (q) => `${inr(q.price)}/${q.unit}`, sort: (q) => q.price, align: 'right', csv: (q) => q.price },
-        {
-          key: 'by', label: 'Required By', sort: (q) => q.requiredBy, csv: (q) => q.requiredBy,
-          render: (q) => (
-            <span className="flex items-center gap-1.5">
-              {date(q.requiredBy)}
-              {q.status !== 'closed' && q.requiredBy < today && (
-                <Pill tone="red">
-                  <Timer className="size-3" aria-hidden="true" /> Overdue
-                </Pill>
-              )}
-            </span>
-          ),
-        },
-        { key: 'status', label: 'Status', render: (q) => <StatusBadge status={q.status} />, sort: (q) => q.status },
-        { key: 'responses', label: 'Responses', render: (q) => fmt(q.responses.length), sort: (q) => q.responses.length, align: 'right', csv: (q) => q.responses.length },
-        { key: 'actions', label: 'Actions', render: rowMenu, csv: false },
-      ]}
+      columns={columns}
     />
   )
 }

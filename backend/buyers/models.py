@@ -58,6 +58,10 @@ class ContactUnlock(models.Model):
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='unlocked_contacts')
     farmer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='contact_unlocks')
     listing = models.ForeignKey('listings.Listing', on_delete=models.SET_NULL, null=True, blank=True, related_name='unlocks')
+    # Set when the number was unlocked from a farmer's offer on this buyer requirement.
+    requirement = models.ForeignKey(
+        'requirements.Requirement', on_delete=models.SET_NULL, null=True, blank=True, related_name='unlocks'
+    )
     farmer_name = models.CharField(max_length=80)
     phone = models.CharField(max_length=13)
     crop_category = models.CharField(max_length=20)

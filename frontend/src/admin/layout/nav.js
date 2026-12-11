@@ -34,8 +34,8 @@ export const nav = [
   { label: 'Plans & Pricing', icon: WalletCards, to: '/admin/plans' },
   { label: 'Staff / Admin Users', icon: ShieldCheck, to: '/admin/staff' },
   {
-    label: 'Buyer Requirements', icon: ShoppingBasket, base: '/admin/requirements', local: true,
-    items: [['All Requirements', '/admin/requirements'], ['Add Requirement', '/admin/requirements/new'], ['Analytics', '/admin/requirements/analytics']],
+    label: 'Buyer Requirements', icon: ShoppingBasket, base: '/admin/requirements',
+    items: [['All Requirements', '/admin/requirements'], ['Open', '/admin/requirements?tab=open'], ['Hidden', '/admin/requirements?tab=hidden']],
   },
   {
     label: 'Analytics', icon: BarChart3, base: '/admin/analytics', local: true,

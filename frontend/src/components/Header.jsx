@@ -15,6 +15,8 @@ function navLinksFor(account) {
     // Farmers sell rather than browse, so they get Sell instead of Explore.
     account?.role === 'farmer' ? { key: 'sell', href: '/sell' } : { key: 'explore', href: '/explore' },
     account?.role === 'buyer' && { key: 'contacts', href: '/contacts', label: (t) => t.buyer.myContacts },
+    account?.role === 'buyer' && { key: 'requirements', href: '/requirements', label: (t) => t.req.navBuyer },
+    account?.role === 'farmer' && { key: 'requirements', href: '/requirements', label: (t) => t.req.navFarmer },
   ].filter(Boolean)
 }
 

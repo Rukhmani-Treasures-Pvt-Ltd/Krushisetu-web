@@ -169,7 +169,8 @@ function ExplorePage() {
 
       <div className="mx-auto max-w-screen-2xl px-4 pt-6 pb-16">
         <h2 className="text-lg font-semibold tracking-tight text-foreground">{text.categories}</h2>
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {/* Phones: two rows that scroll sideways. */}
+        <div className="mt-6 -mx-4 grid snap-x scroll-px-4 auto-cols-[8.5rem] grid-flow-col grid-rows-2 gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-3 sm:grid-rows-none sm:overflow-visible sm:px-0 sm:py-0 lg:grid-cols-5">
           {categories.map(({ id, icon: Icon, color }, i) => {
             const selected = category?.id === id
             return (
@@ -179,7 +180,7 @@ function ExplorePage() {
                 aria-pressed={selected}
                 onClick={() => setParam('category', !selected && id)}
                 style={{ animationDelay: `${i * 40}ms` }}
-                className={`group flex animate-fade-up flex-col items-center rounded-[32px] border p-4 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-black/5 active:scale-95 ${selected ? 'border-primary bg-primary-soft' : 'border-transparent bg-white hover:border-card-line'}`}
+                className={`group flex snap-start animate-fade-up flex-col items-center rounded-[32px] border p-4 transition duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-black/5 active:scale-95 ${selected ? 'border-primary bg-primary-soft' : 'border-transparent bg-white hover:border-card-line'}`}
               >
                 <span className={`mb-3 grid size-12 place-items-center rounded-full transition duration-300 group-hover:scale-110 group-hover:rotate-6 ${color}`}>
                   <Icon className="size-6" aria-hidden="true" />

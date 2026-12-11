@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Ban, Coins, Eye, Handshake, ShieldCheck, Sprout, WalletCards } from 'lucide-react'
+import { Ban, ClipboardList, Coins, Eye, Handshake, ShieldCheck, Sprout, WalletCards } from 'lucide-react'
 import { Navigate, useParams } from 'react-router'
 import { date, dateTime, fmt, inr } from '../../lib/format.js'
 import {
-  activityEvents, blockUser, categoryLabel, changeCredits, listingStatusLabels, roleLabel, sentence, unblockUser, unitLabel, userPath,
+  activityEvents, blockUser, categoryLabel, changeCredits, listingStatusLabels, requirementStatusLabels, roleLabel, sentence, unblockUser, unitLabel,
+  userPath,
 } from '../../lib/live.js'
 import { problem, useServer } from '../../lib/server.js'
 import { useAdmin } from '../../lib/session.js'
@@ -12,7 +13,7 @@ import { Avatar, Button, Card, Empty, InfoList, PageHeader } from '../../ui/basi
 import { Pill, StatusBadge } from '../../ui/Badge.jsx'
 import { DataTable } from '../../ui/DataTable.jsx'
 import { Field, Input, Select } from '../../ui/Form.jsx'
-import { ListingCell, LoadError, Loading, Notice, UnlockExpiry, UserCell } from '../../ui/Live.jsx'
+import { ListingCell, LoadError, Loading, Notice, RequirementCell, UnlockExpiry, UserCell } from '../../ui/Live.jsx'
 import { Modal } from '../../ui/Overlay.jsx'
 import { StatCard, StatGrid } from '../../ui/StatCard.jsx'
 import { creditColumns } from '../../ui/creditColumns.jsx'
@@ -116,7 +117,7 @@ export default function PersonDetail({ role }) {
     )
   }
 
-  const { user, listings, unlocksMade, unlocksReceived, credits, activity } = data
+  const { user, listings, unlocksMade, unlocksReceived, credits, requirements = [], offers = [], activity } = data
   if (role && user.role !== role) return <Navigate to={userPath(user)} replace />
   const isFarmer = user.role === 'farmer'
   const blocked = user.status === 'blocked'
@@ -127,6 +128,7 @@ export default function PersonDetail({ role }) {
     { id: 'overview', label: 'Overview' },
     isFarmer ? { id: 'listings', label: 'Listings', count: listings.length } : { id: 'unlocks', label: 'Unlocked Farmers', count: unlocksMade.length },
     isFarmer ? { id: 'contacts', label: 'Buyers Who Called', count: unlocksReceived.length } : { id: 'credits', label: 'Credit History', count: credits.length },
+    isFarmer ? { id: 'offers', label: 'Offers Sent', count: offers.length } : { id: 'requirements', label: 'Requirements', count: requirements.length },
     { id: 'activity', label: 'Staff Activity', count: activity.length },
   ]
   const current = tabs.some((t) => t.id === tab) ? tab : 'overview'
@@ -258,6 +260,44 @@ export default function PersonDetail({ role }) {
             rows={current === 'contacts' ? unlocksReceived : unlocksMade}
             empty={<Empty title="None yet" icon={Handshake} />}
             columns={unlockColumns(current === 'contacts' ? 'buyer' : 'farmer')}
+          />
+        </Card>
+      )}
+
+      {current === 'requirements' && (
+        <Card bodyClass="">
+          <DataTable
+            noun="requirements"
+            caption="Requirements"
+            rows={requirements}
+            empty={<Empty title="No requirements yet" icon={ClipboardList} />}
+            columns={[
+              { key: 'requirement', label: 'Requirement', render: (r) => <RequirementCell requirement={r} />, sort: (r) => r.title },
+              { key: 'qty', label: 'Quantity', align: 'right', render: (r) => `${fmt(r.quantity)} ${unitLabel(r.unit)}`, sort: (r) => r.quantity },
+              { key: 'neededBy', label: 'Needed By', render: (r) => date(r.neededBy), sort: (r) => r.neededBy },
+              { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} label={requirementStatusLabels[r.status]} />, sort: (r) => r.status },
+              { key: 'offers', label: 'Offers', align: 'right', render: (r) => fmt(r.offers), sort: (r) => r.offers },
+              { key: 'contacts', label: 'Contacts', align: 'right', render: (r) => fmt(r.contacts), sort: (r) => r.contacts },
+              { key: 'createdAt', label: 'Posted', render: (r) => date(r.createdAt), sort: (r) => r.createdAt },
+            ]}
+          />
+        </Card>
+      )}
+
+      {current === 'offers' && (
+        <Card bodyClass="">
+          <DataTable
+            noun="offers"
+            caption="Offers sent"
+            rows={offers}
+            empty={<Empty title="No offers yet" icon={ClipboardList} />}
+            columns={[
+              { key: 'requirement', label: 'Requirement', render: (o) => (o.requirement ? <RequirementCell requirement={o.requirement} /> : '—'), sort: (o) => o.requirement?.title ?? '' },
+              { key: 'price', label: 'Price', align: 'right', render: (o) => `${inr(o.price)}/${unitLabel(o.requirement?.unit)}`, sort: (o) => o.price },
+              { key: 'qty', label: 'Quantity', align: 'right', render: (o) => `${fmt(o.quantity)} ${unitLabel(o.requirement?.unit)}`, sort: (o) => o.quantity },
+              { key: 'status', label: 'Status', render: (o) => <StatusBadge status={o.status} label={o.status === 'active' ? 'Active' : 'Withdrawn'} />, sort: (o) => o.status },
+              { key: 'updatedAt', label: 'Last Changed', render: (o) => date(o.updatedAt), sort: (o) => o.updatedAt },
+            ]}
           />
         </Card>
       )}

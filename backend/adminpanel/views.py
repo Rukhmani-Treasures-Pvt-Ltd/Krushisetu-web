@@ -25,17 +25,21 @@ from buyers.models import ContactUnlock, CreditEntry
 from buyers.views import pack_list
 from listings.models import Listing
 from listings.views import with_details
+from requirements.models import Offer, Requirement
 
 from .models import Activity, log
 from .serializers import (
     ActivitySerializer,
     AdminCreditSerializer,
     AdminListingSerializer,
+    AdminOfferSerializer,
+    AdminRequirementSerializer,
     AdminUnlockSerializer,
     AdminUserSerializer,
     CreditChangeSerializer,
     ListingStatusSerializer,
     ReasonSerializer,
+    RequirementStatusSerializer,
     StaffCreateSerializer,
     StaffMemberSerializer,
     StaffUpdateSerializer,
@@ -80,6 +84,17 @@ def app_users():
 
 def unlocks():
     return ContactUnlock.objects.select_related('buyer', 'farmer', 'listing')
+
+
+def requirements():
+    return Requirement.objects.select_related('buyer').annotate(
+        offer_count=count_of(Offer.objects.filter(status=Offer.Status.ACTIVE), 'requirement'),
+        unlock_count=count_of(ContactUnlock.objects.all(), 'requirement'),
+    )
+
+
+def offers():
+    return Offer.objects.select_related('farmer', 'listing', 'requirement')
 
 
 def credits():
@@ -138,6 +153,7 @@ class StatsView(APIView):
             'buyers': per_day(users.filter(role=User.Role.BUYER), 'date_joined'),
             'listings': per_day(Listing.objects.all(), 'created_at'),
             'unlocks': per_day(ContactUnlock.objects.all(), 'created_at'),
+            'requirements': per_day(Requirement.objects.all(), 'created_at'),
         }
         days = [start + timedelta(days=i) for i in range(self.DAYS)]
         active = Listing.objects.filter(status=Listing.Status.ACTIVE).order_by()
@@ -147,6 +163,7 @@ class StatsView(APIView):
             'blocked': users.filter(is_active=False).count(),
             'listings': {s.value: listing_status.get(s.value, 0) for s in Listing.Status},
             'unlocks': ContactUnlock.objects.count(),
+            'requirements': {'open': Requirement.objects.live().count(), 'total': Requirement.objects.count()},
             'packs': {
                 'purchases': packs['purchases'],
                 'testPurchases': packs['test_purchases'],
@@ -233,6 +250,8 @@ class UserDetailView(APIView):
             'unlocksMade': serialize(AdminUnlockSerializer, unlocks().filter(buyer=user)[:DETAIL_ROWS], request, many=True),
             'unlocksReceived': serialize(AdminUnlockSerializer, unlocks().filter(farmer=user)[:DETAIL_ROWS], request, many=True),
             'credits': serialize(AdminCreditSerializer, credits().filter(buyer=user)[:DETAIL_ROWS], request, many=True),
+            'requirements': serialize(AdminRequirementSerializer, requirements().filter(buyer=user)[:DETAIL_ROWS], request, many=True),
+            'offers': serialize(AdminOfferSerializer, offers().filter(farmer=user)[:DETAIL_ROWS], request, many=True),
             'activity': serialize(ActivitySerializer, activity_for(Activity.Target.USER, user.pk), request, many=True),
         })
 
@@ -366,6 +385,83 @@ class ListingStatusView(APIView):
         listings = with_details(Listing.objects.filter(pk__in=updated))
         return Response({
             'updated': serialize(AdminListingSerializer, listings, request, many=True),
+            'skipped': skipped + missing,
+        })
+
+
+# ---------- buyer requirements ----------
+
+def filter_status(rows, value):
+    """open / expired are worked out from the needed-by date; closed / hidden are stored."""
+    today = timezone.localdate()
+    if value == 'open':
+        return rows.filter(status=Requirement.Status.OPEN, needed_by__gte=today)
+    if value == 'expired':
+        return rows.filter(status=Requirement.Status.OPEN, needed_by__lt=today)
+    if value in (Requirement.Status.CLOSED, Requirement.Status.HIDDEN):
+        return rows.filter(status=value)
+    return rows
+
+
+class RequirementListView(APIView):
+    """GET ?status=open|expired|closed|hidden &buyer= &q= : every buyer requirement, newest first."""
+
+    permission_classes = [IsStaffMember]
+
+    def get(self, request):
+        params = request.query_params
+        rows = filter_status(requirements(), params.get('status'))
+        if params.get('buyer', '').isdigit():
+            rows = rows.filter(buyer_id=params['buyer'])
+        if q := params.get('q', '').strip():
+            rows = rows.filter(Q(variety__icontains=q) | Q(district__icontains=q) | Q(buyer__name__icontains=q))
+        return paged(self, request, rows.order_by('-created_at'), AdminRequirementSerializer)
+
+
+class RequirementDetailView(APIView):
+    """GET: one requirement with every offer (withdrawn too), numbers unlocked from it, and staff activity."""
+
+    permission_classes = [IsStaffMember]
+
+    def get(self, request, pk):
+        requirement = get_object_or_404(requirements(), pk=pk)
+        return Response({
+            'requirement': serialize(AdminRequirementSerializer, requirement, request),
+            'offers': serialize(AdminOfferSerializer, offers().filter(requirement=requirement), request, many=True),
+            'unlocks': serialize(AdminUnlockSerializer, unlocks().filter(requirement=requirement)[:DETAIL_ROWS], request, many=True),
+            'activity': serialize(ActivitySerializer, activity_for(Activity.Target.REQUIREMENT, requirement.pk), request, many=True),
+        })
+
+
+REQUIREMENT_WORDS = {Requirement.Status.OPEN: 'Opened', Requirement.Status.CLOSED: 'Closed', Requirement.Status.HIDDEN: 'Hid'}
+
+
+class RequirementStatusView(APIView):
+    """POST {ids, status: open|closed|hidden, reason}: change requirements' status (reason needed to hide).
+    Returns {updated: [...], skipped: [ids]}."""
+
+    permission_classes = [IsStaffMember]
+
+    def post(self, request):
+        data = RequirementStatusSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        ids, new_status, reason = (data.validated_data[k] for k in ('ids', 'status', 'reason'))
+        updated, skipped = [], []
+        with transaction.atomic():
+            for requirement in Requirement.objects.select_for_update().filter(pk__in=ids).order_by('pk'):
+                if requirement.status == new_status:
+                    skipped.append(requirement.pk)
+                    continue
+                requirement.status = new_status
+                requirement.hide_reason = reason if new_status == Requirement.Status.HIDDEN else ''
+                requirement.closed_at = timezone.now() if new_status == Requirement.Status.CLOSED else None
+                requirement.save(update_fields=['status', 'hide_reason', 'closed_at', 'updated_at'])
+                summary = f'{REQUIREMENT_WORDS[new_status]} requirement #{requirement.pk} ({requirement.title})'
+                log(request.user, Activity.Action.REQUIREMENT_STATUS, requirement, f'{summary}: {reason}' if reason else summary)
+                updated.append(requirement.pk)
+        missing = sorted(set(ids) - set(updated) - set(skipped))
+        return Response({
+            'updated': serialize(AdminRequirementSerializer, requirements().filter(pk__in=updated), request, many=True),
             'skipped': skipped + missing,
         })
 
