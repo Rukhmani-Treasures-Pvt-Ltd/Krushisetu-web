@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Calendar, ChevronRight, FileText, Languages, Leaf, LogOut, Mail, MapPin, Package, Pencil, Phone, Plus, ShieldCheck, Zap } from 'lucide-react'
+import { Calendar, ChevronRight, FileText, Languages, LogOut, Mail, MapPin, Package, Pencil, Phone, Plus, ShieldCheck, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import MyListingCard, { EmptyListings } from '../components/MyListingCard.jsx'
 import { card, DetailsForm, OptionList, PhotoPicker } from '../components/ProfileParts.jsx'
@@ -43,7 +43,6 @@ function FarmerProfile({ account }) {
           { label: t.common.boostPlans, href: '/boost', icon: Zap, color: 'bg-amber-50 text-amber-600' },
         ]
       : []),
-    { label: t.common.carbonCredits, href: '/carbon-credits', icon: Leaf, color: 'bg-carbon/10 text-carbon' },
   ]
   const policyOptions = [
     { label: t.profile.privacyPolicy, href: '/privacy', icon: ShieldCheck, color: 'bg-primary-soft text-primary' },
@@ -88,7 +87,7 @@ function FarmerProfile({ account }) {
           </section>
 
           <div className="animate-fade-up space-y-6 [animation-delay:100ms]">
-            <OptionList title={t.profile.account} options={accountOptions} />
+            {accountOptions.length > 0 && <OptionList title={t.profile.account} options={accountOptions} />}
             <OptionList title={t.profile.privacyPolicies} options={policyOptions} />
             <button
               type="button"

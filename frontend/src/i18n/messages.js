@@ -3,7 +3,7 @@
 
 const en = {
   locale: 'en-IN',
-  nav: { home: 'Home', explore: 'Explore', sell: 'Sell', carbon: 'Carbon', carbonCredits: 'Carbon Credits' },
+  nav: { home: 'Home', explore: 'Explore', sell: 'Sell' },
   header: {
     search: 'Search crops, vegetables, fruits...',
     searchLabel: 'Search crops',
@@ -29,7 +29,6 @@ const en = {
     myListings: 'My Listings',
     sellYourCrop: 'Sell Your Crop',
     boostPlans: 'Boost Plans',
-    carbonCredits: 'Carbon Credits',
     negotiable: 'Negotiable',
     dashboard: 'Dashboard',
   },
@@ -197,7 +196,7 @@ const en = {
 
 const hi = {
   locale: 'hi-IN-u-nu-latn',
-  nav: { home: 'होम', explore: 'खोजें', sell: 'बेचें', carbon: 'कार्बन', carbonCredits: 'कार्बन क्रेडिट' },
+  nav: { home: 'होम', explore: 'खोजें', sell: 'बेचें' },
   header: {
     search: 'फसलें, सब्ज़ियाँ, फल खोजें...',
     searchLabel: 'फसलें खोजें',
@@ -223,7 +222,6 @@ const hi = {
     myListings: 'मेरी लिस्टिंग',
     sellYourCrop: 'अपनी फसल बेचें',
     boostPlans: 'बूस्ट प्लान',
-    carbonCredits: 'कार्बन क्रेडिट',
     negotiable: 'मोलभाव संभव',
     dashboard: 'डैशबोर्ड',
   },
@@ -390,7 +388,7 @@ const hi = {
 
 const mr = {
   locale: 'mr-IN-u-nu-latn',
-  nav: { home: 'होम', explore: 'शोधा', sell: 'विका', carbon: 'कार्बन', carbonCredits: 'कार्बन क्रेडिट' },
+  nav: { home: 'होम', explore: 'शोधा', sell: 'विका' },
   header: {
     search: 'पिके, भाज्या, फळे शोधा...',
     searchLabel: 'पिके शोधा',
@@ -416,7 +414,6 @@ const mr = {
     myListings: 'माझ्या लिस्टिंग',
     sellYourCrop: 'तुमचे पीक विका',
     boostPlans: 'बूस्ट प्लॅन',
-    carbonCredits: 'कार्बन क्रेडिट',
     negotiable: 'वाटाघाटी शक्य',
     dashboard: 'डॅशबोर्ड',
   },

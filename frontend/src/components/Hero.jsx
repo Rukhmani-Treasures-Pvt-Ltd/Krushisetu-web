@@ -45,7 +45,7 @@ function Hero() {
         <div className="absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_10%,transparent_65%)] bg-[radial-gradient(#dfe5df_1px,transparent_1px)] [background-size:22px_22px]" />
         <div className="absolute top-48 -left-16 size-72 animate-float rounded-full bg-primary/15 blur-3xl" />
         <div className="absolute -top-16 right-[8%] size-80 animate-float rounded-full bg-amber-200/40 blur-3xl [animation-delay:-6s]" />
-        <div className="absolute bottom-0 left-[45%] size-64 animate-float rounded-full bg-carbon/10 blur-3xl [animation-delay:-11s]" />
+        <div className="absolute bottom-0 left-[45%] size-64 animate-float rounded-full bg-sea/10 blur-3xl [animation-delay:-11s]" />
         <div className="absolute top-0 left-1/2 h-[28rem] w-[56rem] max-w-full -translate-x-1/2 bg-[radial-gradient(closest-side,rgb(22_162_73/0.09),transparent)]" />
       </div>
 

@@ -10,8 +10,6 @@ const en = {
     creditsTitle: (count) => `You can unlock ${count} more farmer ${count === 1 ? 'contact' : 'contacts'}`,
     creditsText: 'Open any listing and tap Get Phone Number',
     buyMore: 'Buy more',
-    carbonTitle: 'Carbon Credits',
-    carbonText: 'Offset your carbon footprint',
     recent: 'Recent Listings',
   },
   plansPage: {
@@ -117,8 +115,6 @@ const hi = {
     creditsTitle: (count) => `आप ${count} और किसानों के संपर्क खोल सकते हैं`,
     creditsText: 'कोई भी लिस्टिंग खोलें और फ़ोन नंबर पाएं दबाएं',
     buyMore: 'और खरीदें',
-    carbonTitle: 'कार्बन क्रेडिट',
-    carbonText: 'अपना कार्बन फ़ुटप्रिंट कम करें',
     recent: 'हाल की लिस्टिंग',
   },
   plansPage: {
@@ -224,8 +220,6 @@ const mr = {
     creditsTitle: (count) => `तुम्ही आणखी ${count} शेतकरी संपर्क उघडू शकता`,
     creditsText: 'कोणतीही लिस्टिंग उघडा आणि फोन नंबर मिळवा दाबा',
     buyMore: 'आणखी खरेदी करा',
-    carbonTitle: 'कार्बन क्रेडिट',
-    carbonText: 'तुमचा कार्बन फूटप्रिंट कमी करा',
     recent: 'अलीकडील लिस्टिंग',
   },
   plansPage: {

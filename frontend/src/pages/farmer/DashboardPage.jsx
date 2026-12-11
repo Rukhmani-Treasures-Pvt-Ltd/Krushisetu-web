@@ -1,4 +1,4 @@
-import { ChevronRight, Leaf, Package, Plus, Zap } from 'lucide-react'
+import { ChevronRight, Package, Plus, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import MyListingCard, { EmptyListings, ListingsStatus } from '../../components/MyListingCard.jsx'
 import { useMyListings } from '../../lib/cropListings.js'
@@ -8,7 +8,6 @@ const actions = [
   { key: 'sellYourCrop', href: '/sell', icon: Plus, color: 'bg-primary shadow-primary/30' },
   { key: 'myListings', href: '/my-listings', icon: Package, color: 'bg-blue-500 shadow-blue-500/30' },
   { key: 'boostPlans', href: '/boost', icon: Zap, color: 'bg-amber-500 shadow-amber-500/30' },
-  { key: 'carbonCredits', href: '/carbon-credits', icon: Leaf, color: 'bg-carbon shadow-carbon/30' },
 ]
 
 // Home page for a signed-in farmer.
@@ -22,18 +21,18 @@ function DashboardPage({ account }) {
         <h1 className="animate-fade-up text-3xl font-bold tracking-tight text-foreground md:text-4xl">{t.dashboard.welcome(account.name.split(' ')[0])}</h1>
         <p className="mt-1 animate-fade-up text-muted [animation-delay:60ms]">{t.dashboard.manage}</p>
 
-        <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="mt-8 grid grid-cols-3 gap-2.5 sm:gap-4">
           {actions.map(({ key, href, icon: Icon, color }, i) => (
             <Link
               key={key}
               to={href}
               style={{ animationDelay: `${100 + i * 60}ms` }}
-              className="group flex animate-fade-up flex-col items-center gap-3 rounded-[32px] bg-white p-5 text-center shadow-sm ring-1 ring-card-line transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/5 md:p-6"
+              className="group flex animate-fade-up flex-col items-center gap-2 rounded-[24px] bg-white px-2 py-4 text-center sm:gap-3 sm:rounded-[32px] sm:p-5 shadow-sm ring-1 ring-card-line transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/5 md:p-6"
             >
-              <span className={`grid size-14 place-items-center rounded-full text-white shadow-lg transition duration-300 group-hover:scale-110 group-hover:rotate-6 ${color}`}>
+              <span className={`grid size-12 place-items-center sm:size-14 rounded-full text-white shadow-lg transition duration-300 group-hover:scale-110 group-hover:rotate-6 ${color}`}>
                 <Icon className="size-6" aria-hidden="true" />
               </span>
-              <span className="font-medium text-foreground">{t.common[key]}</span>
+              <span className="text-sm leading-tight font-medium text-foreground sm:text-base">{t.common[key]}</span>
             </Link>
           ))}
         </div>

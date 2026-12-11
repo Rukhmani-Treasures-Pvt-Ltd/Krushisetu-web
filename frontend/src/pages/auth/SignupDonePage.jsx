@@ -8,7 +8,7 @@ import { roles } from './roles.js'
 
 const nextLinks = { farmer: '/sell', buyer: '/explore' }
 
-const confettiColors = ['bg-primary', 'bg-accent', 'bg-amber-400', 'bg-carbon', 'bg-lang']
+const confettiColors = ['bg-primary', 'bg-accent', 'bg-amber-400', 'bg-sea', 'bg-lang']
 
 // A one-off burst of little pieces around the check mark.
 function Confetti() {

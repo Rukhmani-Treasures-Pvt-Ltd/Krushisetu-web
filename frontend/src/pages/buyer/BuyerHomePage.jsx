@@ -1,4 +1,4 @@
-import { ChevronRight, CreditCard, Leaf, Phone, Star } from 'lucide-react'
+import { ChevronRight, CreditCard, Phone, Star } from 'lucide-react'
 import { Link } from 'react-router'
 import CropCard from '../../components/CropCard.jsx'
 import Reveal from '../../components/Reveal.jsx'
@@ -74,20 +74,6 @@ function BuyerHomePage({ account }) {
             </Link>
           ))}
         </nav>
-
-        <Link
-          to="/carbon-credits"
-          className="group flex items-center gap-4 rounded-[28px] bg-linear-to-r from-cyan-500 to-teal-500 p-5 text-white shadow-lg shadow-cyan-500/20 transition hover:-translate-y-0.5 hover:shadow-xl"
-        >
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/20">
-            <Leaf className="size-6" aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-lg font-semibold">{t.buyer.home.carbonTitle}</span>
-            <span className="block text-sm text-white/85">{t.buyer.home.carbonText}</span>
-          </span>
-          <ChevronRight className="size-6 transition group-hover:translate-x-1" aria-hidden="true" />
-        </Link>
 
         {sponsored.length > 0 && (
         <section aria-label={t.landing.sponsored}>

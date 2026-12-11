@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, Check, ChevronDown, CreditCard, Globe, Heart, Leaf, LogOut, MapPin, Package, Phone, Search, UserRound } from 'lucide-react'
+import { Bell, Check, ChevronDown, CreditCard, Globe, Heart, LogOut, MapPin, Package, Phone, Search, UserRound } from 'lucide-react'
 import { Form, Link, NavLink, useLocation } from 'react-router'
 import logo from '../assets/logo.svg'
 import Avatar from './Avatar.jsx'
@@ -15,13 +15,12 @@ function navLinksFor(account) {
     // Farmers sell rather than browse, so they get Sell instead of Explore.
     account?.role === 'farmer' ? { key: 'sell', href: '/sell' } : { key: 'explore', href: '/explore' },
     account?.role === 'buyer' && { key: 'contacts', href: '/contacts', label: (t) => t.buyer.myContacts },
-    { key: account ? 'carbon' : 'carbonCredits', href: '/carbon-credits', carbon: true },
   ].filter(Boolean)
 }
 
 function NavLinks({ account, onNavigate }) {
   const t = useT()
-  return navLinksFor(account).map(({ key, href, carbon, label }) => (
+  return navLinksFor(account).map(({ key, href, label }) => (
     <NavLink
       key={key}
       to={href}
@@ -29,11 +28,10 @@ function NavLinks({ account, onNavigate }) {
       onClick={onNavigate}
       className={({ isActive }) =>
         `flex h-9 items-center gap-1.5 rounded-2xl px-4 text-sm font-medium whitespace-nowrap transition duration-300 ${
-          isActive ? 'bg-primary-soft text-primary' : carbon ? 'text-carbon hover:bg-carbon/10' : 'text-muted hover:bg-primary-soft/50 hover:text-primary'
+          isActive ? 'bg-primary-soft text-primary' : 'text-muted hover:bg-primary-soft/50 hover:text-primary'
         }`
       }
     >
-      {carbon && <Leaf className="size-4" aria-hidden="true" />}
       {label ? label(t) : t.nav[key]}
     </NavLink>
   ))
@@ -265,7 +263,7 @@ function Header() {
     >
       <div
         ref={progress}
-        className="absolute inset-x-0 -bottom-px h-0.5 origin-left scale-x-0 bg-linear-to-r from-primary via-lang to-carbon"
+        className="absolute inset-x-0 -bottom-px h-0.5 origin-left scale-x-0 bg-linear-to-r from-primary via-lang to-sea"
         aria-hidden="true"
       />
       <div className="mx-auto flex h-16 max-w-screen-2xl items-center gap-3 px-4">
