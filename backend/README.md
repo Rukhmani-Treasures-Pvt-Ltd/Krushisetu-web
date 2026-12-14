@@ -93,7 +93,7 @@ Run the tests with `python manage.py test accounts`.
 
 | Endpoint | Who | What |
 |---|---|---|
-| `GET /api/listings/` | anyone | active listings, boosted first. `?q=`, `?category=` (Explore group such as `grains`, or a sell category), `?delivery=1`, `?sort=newest\|price-low\|price-high`, `?page=`, `?pageSize=` (max 100) |
+| `GET /api/listings/` | anyone | active listings, boosted first. `?q=` (every word must match; local names such as kanda/प्याज/कांदा find onion, Hindi/Marathi category names work, and when nothing matches a typo is fixed: the response then has `search.correctedTo`), `?category=` (Explore group such as `grains`, or a sell category), `?delivery=1`, `?sort=newest\|price-low\|price-high\|best` (best = score out of 100 from match, nearness to the signed-in viewer, freshness, quality and popularity; boosted still first), `?page=`, `?pageSize=` (max 100) |
 | `GET /api/listings/<id>/` | anyone | an active listing; the owner also sees their hidden, rejected or sold ones |
 | `POST /api/listings/<id>/view/` | anyone | counts a view (not the owner, not the same person again within 6 hours) |
 | `GET /api/listings/mine/` | farmer | own listings, every status except deleted |

@@ -69,7 +69,7 @@ export function createClient(storageKey) {
   return { api, getTokens, setTokens, clearTokens, onSessionExpired }
 }
 
-async function request(path, { method = 'GET', body, token } = {}) {
+async function request(path, { method = 'GET', body, token, signal } = {}) {
   let response
   try {
     response = await fetch(BASE + path, {
@@ -81,8 +81,11 @@ async function request(path, { method = 'GET', body, token } = {}) {
         ...(token && { Authorization: `Bearer ${token}` }),
       },
       body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
+      signal,
     })
-  } catch {
+  } catch (error) {
+    // Cancelled on purpose (a newer search replaced this one): let the caller ignore it.
+    if (signal?.aborted) throw error
     throw new ApiError(0, { code: 'network', detail: 'Could not reach the server.' })
   }
   const text = await response.text()

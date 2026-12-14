@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpDown, ChevronDown, Clock, Grid3x3, IndianRupee, List, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, Clock, Grid3x3, IndianRupee, List, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import CropCard from '../components/CropCard.jsx'
 import Reveal from '../components/Reveal.jsx'
 import { categories } from '../data/categories.js'
-import { listingTitle } from '../data/sellOptions.js'
-import { useCategoryCounts, usePublicListings } from '../lib/cropListings.js'
+import { useCategoryCounts } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
+import { useListingSearch } from '../lib/listingSearch.js'
 
-// Farmers can list per Kg or Ton; compare prices per quintal.
-const perQuintal = (listing) => listing.pricePerQuintal
-
+// The server sorts (prices compared per quintal); boosted listings stay on top.
+// best: score out of 100 from match, nearness to the buyer, freshness, quality and popularity.
 const sortOptions = {
-  newest: { icon: Clock, compare: (a, b) => b.source.createdAt.localeCompare(a.source.createdAt) },
-  'price-low': { icon: IndianRupee, compare: (a, b) => perQuintal(a) - perQuintal(b) },
-  'price-high': { icon: IndianRupee, compare: (a, b) => perQuintal(b) - perQuintal(a) },
+  best: { icon: Sparkles },
+  newest: { icon: Clock },
+  'price-low': { icon: IndianRupee },
+  'price-high': { icon: IndianRupee },
 }
 
 const filterOptions = [{ key: 'delivery', label: 'deliveryAvailable' }]
@@ -24,41 +24,29 @@ const views = [
   { id: 'list', label: 'listView', icon: List },
 ]
 
-// Matches English names as well as the names shown in the reader's language.
-function matchesQuery(listing, query, t) {
-  const category = categories.find(({ id }) => id === listing.category)
-  const { source } = listing
-  const translatedName = listingTitle(source, t.categories[source.category])
-  const text = [listing.name, translatedName, listing.variety, listing.location, category?.label, t.exploreCategories[listing.category]]
-    .join(' ')
-    .toLowerCase()
-  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word))
-}
-
 function ExplorePage() {
   const t = useT()
   const text = t.explore
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState('grid')
-  const [sortId, setSortId] = useState('newest')
+  const [sortId, setSortId] = useState('best')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [filters, setFilters] = useState({})
   const searchRef = useRef(null)
-  const { cards, status, reload } = usePublicListings()
   const counts = useCategoryCounts()
 
   const query = (params.get('q') ?? '').trim()
   const category = categories.find(({ id }) => id === params.get('category'))
   const SortIcon = sortOptions[sortId].icon
   const activeFilters = filterOptions.filter(({ key }) => filters[key]).length
-
-  const results = cards
-    .filter(
-      (listing) =>
-        matchesQuery(listing, query, t) && (!category || listing.category === category.id) && (!filters.delivery || listing.delivery),
-    )
-    // Boosted listings stay on top whatever the sort; each group is sorted as chosen.
-    .sort((a, b) => Number(Boolean(b.boosted)) - Number(Boolean(a.boosted)) || sortOptions[sortId].compare(a, b))
+  // Searched on the server: finds every listing (not just the first 100), local names and typos.
+  const { cards, count, status, stale, search, hasMore, loadingMore, loadMore, reload } = useListingSearch({
+    q: query,
+    category: category?.id,
+    delivery: Boolean(filters.delivery),
+    sort: sortId,
+  })
+  const nothingListed = !query && !category && !filters.delivery && count === 0
 
   // Keep the box in step with the URL, but never overwrite what is being typed.
   useEffect(() => {
@@ -194,8 +182,9 @@ function ExplorePage() {
 
         <h2 className="mt-6 text-xl font-bold tracking-tight text-foreground">{category ? t.exploreCategories[category.id] : text.allListings}</h2>
         <p role="status" className="text-sm text-muted">
-          {status === 'ready' ? text.results(results.length) : status === 'error' ? text.loadError : text.loading}
+          {status === 'ready' ? text.results(count) : status === 'error' ? text.loadError : text.loading}
         </p>
+        {search?.correctedTo && <p className="mt-1 text-sm font-medium text-primary">{text.correctedTo(search.correctedTo)}</p>}
 
         {status === 'error' ? (
           <button
@@ -205,16 +194,34 @@ function ExplorePage() {
           >
             {text.retry}
           </button>
-        ) : status !== 'ready' ? null : cards.length === 0 ? (
+        ) : cards.length > 0 ? (
+          <>
+            {/* While a new search loads, the old cards stay (faded) so the page does not jump. */}
+            <div
+              aria-busy={stale}
+              className={`mt-6 grid gap-6 transition-opacity ${stale ? 'opacity-50' : ''} ${view === 'grid' ? 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'xl:grid-cols-2'}`}
+            >
+              {cards.map((listing, i) => (
+                <Reveal key={listing.id} delay={(i % 4) * 80} className="h-full">
+                  <CropCard listing={listing} row={view === 'list'} />
+                </Reveal>
+              ))}
+            </div>
+            {hasMore && (
+              <div className="mt-8 text-center">
+                <button
+                  type="button"
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                  className="rounded-2xl border-2 border-primary px-6 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary-soft disabled:opacity-60"
+                >
+                  {loadingMore ? text.loading : text.showMore}
+                </button>
+              </div>
+            )}
+          </>
+        ) : status !== 'ready' ? null : nothingListed ? (
           <p className="py-16 text-center text-muted">{text.empty}</p>
-        ) : results.length > 0 ? (
-          <div className={`mt-6 grid gap-6 ${view === 'grid' ? 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'xl:grid-cols-2'}`}>
-            {results.map((listing, i) => (
-              <Reveal key={listing.id} delay={(i % 4) * 80} className="h-full">
-                <CropCard listing={listing} row={view === 'list'} />
-              </Reveal>
-            ))}
-          </div>
         ) : (
           <div className="py-16 text-center">
             <p className="text-muted">{text.noMatch}</p>

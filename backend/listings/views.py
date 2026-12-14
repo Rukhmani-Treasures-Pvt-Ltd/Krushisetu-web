@@ -1,6 +1,6 @@
 """Crop listings API.
 
-Public:  browse active listings, open one, count a view.
+Public:  browse active listings (search, sort by best match / newest / price), open one, count a view.
 Farmers: create (multipart: fields + photos), edit, delete, list their own, price hint, test-mode boost.
 Errors the app shows come back as {"code": "...", "detail": "..."} like the accounts API.
 """
@@ -29,6 +29,8 @@ from accounts.views import error
 
 from .models import Listing, ListingPhoto
 from core.photos import PhotoError, process_photo
+from .ranking import rank
+from .search import current_speller, filter_listings, parse_query
 from .serializers import BoostSerializer, ListingBuyerSerializer, ListingSerializer, ListingWriteSerializer, PriceHintSerializer
 
 VIEW_REPEAT_SECONDS = 6 * 60 * 60
@@ -147,19 +149,31 @@ class ListingListCreateView(APIView):
             listings = listings.filter(Q(group=category) | Q(category=category))
         if params.get('delivery') in ('1', 'true'):
             listings = listings.exclude(delivery=Listing.Delivery.PICKUP)
-        for word in params.get('q', '').split()[:8]:
-            listings = listings.filter(
-                Q(variety__icontains=word) | Q(category__icontains=word) | Q(location__icontains=word) | Q(district__icontains=word)
-            )
-        sort = {
-            'price-low': ['price_per_quintal', '-created_at'],
-            'price-high': ['-price_per_quintal', '-created_at'],
-        }.get(params.get('sort'), ['-created_at'])
-        listings = listings.order_by('-boosted', *sort)
+        # Algorithm 1: local names (kanda = onion) and, only when nothing matches, spelling fixes.
+        query = parse_query(params.get('q', ''))
+        found = filter_listings(listings, query)
+        if not query.empty and not found.exists():
+            fixed = parse_query(params.get('q', ''), current_speller())
+            if fixed.corrected:
+                query, found = fixed, filter_listings(listings, fixed)
+        listings = found
+        if params.get('sort') == 'best':
+            # Algorithm 2: score out of 100 (match, nearness to the viewer, freshness, quality, popularity).
+            listings = rank(listings, query, request.user if request.user.is_authenticated else None)
+        else:
+            sort = {
+                'price-low': ['price_per_quintal', '-created_at'],
+                'price-high': ['-price_per_quintal', '-created_at'],
+            }.get(params.get('sort'), ['-created_at'])
+            listings = listings.order_by('-boosted', *sort)
 
         paginator = ListingPagination()
         page = paginator.paginate_queryset(listings, request, view=self)
-        return paginator.get_paginated_response(ListingSerializer(page, many=True, context={'request': request}).data)
+        response = paginator.get_paginated_response(ListingSerializer(page, many=True, context={'request': request}).data)
+        if not query.empty:
+            # correctedTo: the words actually searched when a typo was fixed ("tamato" -> "tomato").
+            response.data['search'] = {'correctedTo': query.text if query.corrected else None, 'items': sorted(query.items)}
+        return response
 
     def post(self, request):
         form = ListingWriteSerializer(data=request.data)

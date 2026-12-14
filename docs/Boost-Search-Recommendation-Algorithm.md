@@ -1,6 +1,6 @@
 # KrushiSetu — Boost, Search & Recommendation Algorithm
 
-**Status:** design document (proposal). Nothing here is built yet.
+**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3); the others are proposals.
 **Covers:** how listings are ranked, how paid boosts are shown fairly, how search understands
 local names and spelling mistakes, and how buyers get "Recommended for you".
 **Stack:** Django 6 + DRF + PostgreSQL + Redis (backend), React 19 (frontend).
@@ -294,6 +294,22 @@ thousand words, build takes milliseconds).
 > `CREATE EXTENSION pg_trgm` (superuser). The in-app speller above needs nothing extra,
 > so it is the first choice.
 
+
+### 4.4 What was built (differences from the plan above)
+
+Code: `backend/listings/search.py`, used by `GET /api/listings/?q=`; Explore now searches on the server
+(`frontend/src/lib/listingSearch.js`: 300 ms typing delay, older request cancelled, 48 per page + "Show more").
+
+- **Generic words are kept** (`organic`, `red`…), so searching "organic" still filters as before.
+- **Short spellings match whole words only.** The word the buyer typed matches anywhere (`toma` finds tomato),
+  but expanded short spellings of 4 letters or fewer must be whole words, so rice's `dhan` does not find "Dhaniya".
+- **Category names in Hindi/Marathi** (`भाजीपाला`, `गहू`, `अनाज`…) match the category, same words as the React app.
+- **Spelling fix runs only when the search as typed finds nothing**, so a new variety name is never "corrected".
+  The answer then carries `"search": {"correctedTo": "tomato", "items": ["tomato"]}` and Explore shows
+  "Showing results for “tomato”".
+- More local names than listed above (garlic, ginger, okra, brinjal, jowar, bajra, gram, tur, banana, mango…).
+- Tests: `backend/listings/tests/test_search.py` (13 tests).
+
 ---
 
 ## 5. Algorithm 2 — Ranking score out of 100
@@ -432,6 +448,20 @@ def rank(listings, query, buyer, sort='best'):
     scored.sort(key=SORTS.get(sort, SORTS['best']))
     return scored
 ```
+
+
+### 5.3 What was built (differences from the plan above)
+
+Code: `backend/listings/ranking.py`, used by `GET /api/listings/?sort=best`. Explore's sort box now starts on
+**Best match** (Hindi "सबसे सही", Marathi "सर्वोत्तम जुळणारे"); Newest / price sorts work as before.
+
+- **Only for `sort=best`.** Newest and price sorts stay plain database sorts (no 500 limit there).
+- **Boosted listings still come first** until Algorithm 3 adds sponsored slots.
+- **Popularity uses two grouped queries** (saves, and distinct buyers who unlocked, in the last 30 days) for all
+  candidates at once, instead of extra joins; photo counts come from the photos already loaded for the cards.
+- **MATCH uses the same word rules as the search filter** (short expanded spellings must be whole words).
+- Nearness uses the signed-in viewer's state and district (buyers and farmers); guests get 0.
+- Tests: `backend/listings/tests/test_ranking.py` (13 tests: each part of the score + ordering through the API).
 
 ---
 
