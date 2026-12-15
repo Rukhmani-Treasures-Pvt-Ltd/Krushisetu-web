@@ -30,6 +30,7 @@ from rest_framework.views import APIView
 from accounts.models import User
 from accounts.throttles import IpScopedThrottle
 from accounts.views import error
+from buyers import interests
 
 from . import impressions
 from .models import BoostRun, Listing, ListingPhoto
@@ -162,6 +163,9 @@ class ListingListCreateView(APIView):
             if fixed.corrected:
                 query, found = fixed, filter_listings(listings, fixed)
         listings = found
+        if (not query.empty or category) and params.get('page', '1') == '1':
+            # Algorithm 5: a buyer's search (first page only, so paging does not count again).
+            interests.record(request.user, 'search', query=query, category=category)
         if params.get('sort') == 'best':
             # Algorithm 2: score out of 100 (match, nearness to the viewer, freshness, quality, popularity),
             # plus Smart Boost bonus points for boosted listings (at most 3 per 12 results, marked sponsored).
@@ -295,6 +299,7 @@ class ListingViewView(APIView):
             who = f'user:{user.id}' if user else f'ip:{IpScopedThrottle().get_ident(request)}'
             if cache.add(f'listing-view:{listing.pk}:{who}', 1, VIEW_REPEAT_SECONDS):
                 Listing.objects.filter(pk=listing.pk).update(views=F('views') + 1)
+                interests.record(user, 'open', category=listing.category, variety=listing.variety)  # Algorithm 5
                 if listing.is_boosted:
                     # Algorithm 4: views during the boost, and opens from a sponsored card (the click rate).
                     changes = {'views': F('views') + 1}

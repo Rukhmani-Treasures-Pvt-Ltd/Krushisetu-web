@@ -42,6 +42,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     photo = models.ImageField(upload_to=profile_photo_path, blank=True)
     # Buyers: how many more farmer numbers they can unlock. Changed only with a CreditEntry (buyers app).
     contact_credits = models.PositiveIntegerField(default=0, editable=False)
+    # Buyers: use their searches, opens, saves and unlocks to learn which crops they want (Algorithm 5).
+    # Turning it off also deletes what was learned (buyers.interests.clear).
+    personalise = models.BooleanField(default=True, help_text='Buyers: learn crop interests from activity.')
 
     is_active = models.BooleanField(default=True, help_text='Inactive users cannot sign in.')
     # Set when staff block a farmer or buyer from the admin panel (is_active is then False).

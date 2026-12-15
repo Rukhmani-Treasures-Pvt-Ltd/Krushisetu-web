@@ -250,6 +250,13 @@ BOOST_SEEN_MINUTES = 30         # the same viewer counts once per listing in thi
 BOOST_FLUSH_DAYS = 7            # flush_boost_counts moves counts of runs that ended this recently
 BOOST_LOW_CLICK_MIN_SHOWN = 100 # judge the click rate only after this many impressions
 BOOST_LOW_CLICK_RATE = 1.0      # below this % of impressions opened: tip to improve photos or price
+
+# Algorithm 5: buyer interest profile (buyers/interests.py, docs/Buyer-Interest-Algorithm.md).
+INTEREST_HALF_LIFE_DAYS = 14    # an interest is worth half as much after this many days
+INTEREST_POINTS = {'search': 1, 'open': 2, 'save': 4, 'unlock': 6, 'requirement': 8}  # item points; category gets half
+INTEREST_SEARCH_REPEAT_MINUTES = 10  # the same search counts once in this time
+INTEREST_MAX_KEYS = 50          # keep only the strongest interests per buyer
+INTEREST_MINIMUM = 0.25         # weaker interests are ignored: one search's crop (1) shows for ~28 days, its category (0.5) for ~14
 # Room for 5 phone photos in one upload (Django's default limit is 2.5 MB of form fields).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 

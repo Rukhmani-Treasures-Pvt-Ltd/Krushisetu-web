@@ -1,5 +1,6 @@
 import { boostText } from '../i18n/boost.js'
 import { buyerText } from '../i18n/buyer.js'
+import { interestText } from '../i18n/interests.js'
 import { messages } from '../i18n/messages.js'
 import { placeText } from '../i18n/places.js'
 import { requirementText } from '../i18n/requirements.js'
@@ -10,7 +11,7 @@ import { useLanguage } from './language.js'
 
 // All text for one language: farmer pages, public pages, the sign-up form (`t.form`) and state names (`t.states`).
 const bundles = Object.fromEntries(
-  Object.keys(messages).map((id) => [id, { ...messages[id], ...siteMessages[id], form: signupText[id], states: stateNames[id], boost: boostText[id], buyer: buyerText[id], req: requirementText[id], places: placeText[id] }]),
+  Object.keys(messages).map((id) => [id, { ...messages[id], ...siteMessages[id], form: signupText[id], states: stateNames[id], boost: boostText[id], buyer: buyerText[id], interests: interestText[id], req: requirementText[id], places: placeText[id] }]),
 )
 
 export function useT() {

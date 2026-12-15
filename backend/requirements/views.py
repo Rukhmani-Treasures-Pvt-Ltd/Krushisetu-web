@@ -16,6 +16,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.views import error
+from buyers import interests
 from buyers.credits import NoCredits
 from buyers.serializers import ContactSerializer
 from buyers.views import IsAppUser, IsBuyer, no_credits, unlock_farmer
@@ -80,6 +81,7 @@ class RequirementListView(APIView):
                 status.HTTP_409_CONFLICT,
             )
         requirement = data.save(buyer=request.user)
+        interests.record(request.user, 'requirement', category=requirement.category, variety=requirement.variety)  # Algorithm 5
         return Response(show(with_details(Requirement.objects).get(pk=requirement.pk), request, with_offers=True), status=status.HTTP_201_CREATED)
 
 

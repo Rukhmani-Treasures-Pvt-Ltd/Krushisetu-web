@@ -91,3 +91,24 @@ class SavedListing(models.Model):
     class Meta:
         ordering = ['-created_at']
         constraints = [models.UniqueConstraint(fields=['user', 'listing'], name='save_listing_once')]
+
+
+class BuyerInterest(models.Model):
+    """How much a buyer is into one crop or category (Algorithm 5, buyers/interests.py).
+
+    key is "item:onion" or "cat:vegetables". The score fades by half every INTEREST_HALF_LIFE_DAYS; it is
+    stored as (score, updated_at) and the fading is worked out when the row is read or changed, so no
+    nightly job is needed.
+    """
+
+    buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='interests')
+    key = models.CharField(max_length=70)
+    score = models.FloatField(default=0)
+    updated_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ['buyer', 'key']
+        constraints = [models.UniqueConstraint(fields=['buyer', 'key'], name='one_interest_per_key')]
+
+    def __str__(self):
+        return f'{self.buyer_id} {self.key} {self.score:.2f}'

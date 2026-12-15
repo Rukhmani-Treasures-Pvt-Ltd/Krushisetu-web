@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Bell, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText, Globe, Heart, LogOut, MapPin, Pencil, Phone, Settings, ShieldCheck } from 'lucide-react'
+import { Bell, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText, Globe, Heart, LogOut, MapPin, Pencil, Phone, Settings, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import CropCard from '../../components/CropCard.jsx'
 import { DetailsForm, PhotoPicker } from '../../components/ProfileParts.jsx'
 import { signOut } from '../../lib/account.js'
 import { contactCredits, useSaved } from '../../lib/buyer.js'
+import { useInterests } from '../../lib/interests.js'
 import { useT } from '../../lib/i18n.js'
 import { stateLabel } from '../../lib/indianStates.js'
 import { setLanguage, siteLanguages, useLanguage } from '../../lib/language.js'
@@ -61,6 +62,115 @@ function LanguageRow({ t }) {
   )
 }
 
+// Algorithm 5: what the app has learned about the buyer's crops, with an on/off switch and a clear button.
+function InterestsCard({ t, account }) {
+  const text = t.interests
+  const { status, data, setPersonalise, clear, retry } = useInterests(account)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+
+  async function run(action, done = '') {
+    setBusy(true)
+    setMessage('')
+    try {
+      await action()
+      setMessage(done)
+    } catch {
+      setMessage(text.saveError)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const cropName = (key) => text.crops[key] ?? key.charAt(0).toUpperCase() + key.slice(1)
+  const groupName = (key) => t.exploreCategories[key] ?? t.categories[key] ?? key
+  const on = data?.personalise
+  const chips = (title, list, name) =>
+    list.length > 0 && (
+      <div>
+        <p className="text-xs font-medium text-muted">{title}</p>
+        <ul className="mt-1.5 flex flex-wrap gap-2">
+          {list.map(({ key }) => (
+            <li key={key} className="rounded-full bg-primary-soft px-3 py-1 text-sm font-medium text-primary">
+              {name(key)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+
+  return (
+    <section aria-labelledby="interests-title" className="w-full rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-card-line sm:p-5">
+      <div className="flex items-start gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-amber-50 text-amber-600">
+          <Sparkles className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="interests-title" className="font-medium text-foreground">
+            {text.title}
+          </h2>
+          <p className="text-sm text-muted">{text.text}</p>
+        </div>
+      </div>
+
+      {status === 'loading' ? (
+        <p role="status" className="mt-4 text-sm text-muted">
+          {text.loading}
+        </p>
+      ) : status === 'error' ? (
+        <p role="alert" className="mt-4 flex items-center gap-3 text-sm text-muted">
+          {text.error}
+          <button type="button" onClick={retry} className="font-semibold text-primary underline underline-offset-2">
+            {t.listing.retry}
+          </button>
+        </p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <span className="text-sm font-medium text-foreground">{text.switchLabel}</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={on}
+              disabled={busy}
+              onChange={(event) => run(() => setPersonalise(event.target.checked))}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className="relative h-7 w-12 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-disabled:opacity-60 after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5"
+            />
+          </label>
+          {!on ? (
+            <p className="text-sm text-muted">{text.offText}</p>
+          ) : data.items.length === 0 && data.categories.length === 0 ? (
+            <p className="text-sm text-muted">{text.nothingYet}</p>
+          ) : (
+            <>
+              {chips(text.yourCrops, data.items, cropName)}
+              {chips(text.yourCategories, data.categories, groupName)}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => run(clear, text.cleared)}
+                className="flex items-center gap-1.5 text-sm font-medium text-red-600 transition hover:text-red-700 disabled:opacity-60"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                {text.clear}
+              </button>
+            </>
+          )}
+          {message && (
+            <p role="status" className="text-sm text-muted">
+              {message}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function SettingsTab({ t, account }) {
   const [editing, setEditing] = useState(false)
   const text = t.buyer.profile
@@ -78,6 +188,8 @@ function SettingsTab({ t, account }) {
           </button>
         )}
       </div>
+
+      <InterestsCard t={t} account={account} />
 
       <Link to="/contacts" className={linkRow}>
         <RowContent icon={Phone} color="bg-primary-soft text-primary" title={t.buyer.myContacts} text={text.contactsText(contactCredits(account))} />

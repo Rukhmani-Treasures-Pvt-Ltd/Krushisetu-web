@@ -1,6 +1,6 @@
 # KrushiSetu — Boost, Search & Recommendation Algorithm
 
-**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3). **Algorithm 3 was replaced by Smart Boost**, stage 1 built (see section 6 and `Smart-Boost-Algorithm.md`). **Algorithm 4 is built** (section 7). The others are proposals.
+**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3). **Algorithm 3 was replaced by Smart Boost**, stage 1 built (see section 6 and `Smart-Boost-Algorithm.md`). **Algorithm 4 is built** (section 7). **Algorithm 5 is built** (section 8 and `Buyer-Interest-Algorithm.md`). The others are proposals.
 **Covers:** how listings are ranked, how paid boosts are shown fairly, how search understands
 local names and spelling mistakes, and how buyers get "Recommended for you".
 **Stack:** Django 6 + DRF + PostgreSQL + Redis (backend), React 19 (frontend).
@@ -632,6 +632,8 @@ def flush_counts():
 ---
 
 ## 8. Algorithm 5 — Buyer interest profile with time decay
+
+> **Built.** Points, decay and pruning are as planned below. Differences: learning is controlled by a new `User.personalise` flag (on by default; turning it off also deletes what was learned) instead of `keep_search_history`; the search repeat key is SHA-1 hashed; categories are the Explore categories (`wheat` → `grains`); the minimum is 0.25, not 0.5, so one search's category is shown; and buyers see and control their profile at `/api/buyer/interests/` (Profile → Settings). Full description and code: `docs/Buyer-Interest-Algorithm.md`. The plan below is kept for reference.
 
 ### 8.1 Points
 

@@ -1,5 +1,5 @@
 """Buyer API: contact packs (test mode until payments are connected), unlocking farmer
-numbers, unlocked contacts and saved listings.
+numbers, unlocked contacts, saved listings and the interest profile (Algorithm 5).
 """
 from django.conf import settings
 from django.db import transaction
@@ -16,6 +16,7 @@ from listings.models import Listing
 from listings.serializers import ListingSerializer
 from listings.views import with_details
 
+from . import interests
 from .credits import NoCredits, change_credits, locked_user
 from .models import ContactUnlock, CreditEntry, SavedListing
 from .serializers import ContactSerializer
@@ -105,6 +106,7 @@ class UnlockView(APIView):
                 )
         except NoCredits:
             return no_credits()
+        interests.record(request.user, 'unlock', category=listing.category, variety=listing.variety)  # Algorithm 5
         return Response({'contact': ContactSerializer(unlock).data, 'credits': credits, 'charged': charged})
 
 
@@ -139,9 +141,47 @@ class SavedItemView(APIView):
 
     def put(self, request, pk):
         listing = get_object_or_404(Listing.objects.filter(status=Listing.Status.ACTIVE), pk=pk)
-        SavedListing.objects.get_or_create(user=request.user, listing=listing)
+        _, created = SavedListing.objects.get_or_create(user=request.user, listing=listing)
+        if created:
+            interests.record(request.user, 'save', category=listing.category, variety=listing.variety)  # Algorithm 5
         return Response({'saved': True})
 
     def delete(self, request, pk):
         SavedListing.objects.filter(user=request.user, listing_id=pk).delete()
         return Response({'saved': False})
+
+
+class InterestsView(APIView):
+    """Algorithm 5, the buyer's own interest profile.
+
+    GET: {personalise, items: [{key, score}], categories: [{key, score}]}, strongest first.
+    PATCH {personalise: true|false}: turn learning on or off; off also deletes what was learned.
+    DELETE: forget what was learned (learning stays on)."""
+
+    permission_classes = [IsBuyer]
+
+    def payload(self, user):
+        items, groups = interests.top_interests(user, items=6, categories=4)
+        return {
+            'personalise': user.personalise,
+            'items': [{'key': key, 'score': score} for key, score in items.items()],
+            'categories': [{'key': key, 'score': score} for key, score in groups.items()],
+        }
+
+    def get(self, request):
+        return Response(self.payload(request.user))
+
+    def patch(self, request):
+        value = request.data.get('personalise')
+        if not isinstance(value, bool):
+            return error('invalid', 'Send {"personalise": true} or {"personalise": false}.')
+        user = request.user
+        user.personalise = value
+        user.save(update_fields=['personalise'])
+        if not value:
+            interests.clear(user)
+        return Response(self.payload(user))
+
+    def delete(self, request):
+        interests.clear(request.user)
+        return Response(self.payload(request.user))

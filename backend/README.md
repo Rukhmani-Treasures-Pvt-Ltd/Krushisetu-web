@@ -126,10 +126,14 @@ Run the tests with `python manage.py test listings`.
 | `GET /api/buyer/contacts/` | buyer | numbers unlocked in the last 15 days (each has `expiresAt`), kept even if the listing or farmer is removed |
 | `GET /api/buyer/saved/` | signed in | `{ids, listings}`: saved ids, newest first, and the saved listings that are still active |
 | `PUT` / `DELETE /api/buyer/saved/<listingId>/` | signed in | save / unsave |
+| `GET /api/buyer/interests/` | buyer | what was learned: `{personalise, items: [{key, score}], categories: [{key, score}]}`, the top 6 crops and top 4 categories, strongest first |
+| `PATCH /api/buyer/interests/` | buyer | `{personalise: true\|false}`: turn learning on or off. Off also deletes what was learned. `400 invalid` if not a boolean |
+| `DELETE /api/buyer/interests/` | buyer | forget what was learned (learning stays on) |
 
 - **Credit balance:** stored as `User.contact_credits` and changed only through `buyers/credits.py`. Each change locks the buyer's row and writes a **Credit history** entry.
 - **Admin:** a Super Admin changes credits on the buyer's page in the admin panel (**Adjust Credits**), or in Django admin under **Buyers → Credit history → Add**, with a reason.
 - **Phone numbers:** a farmer's number is only ever sent to a buyer who unlocked it, and only for 15 days after the unlock. Expired unlocks are kept for the admin panel's connection history. The farmer's own listings include `contacts`, the number of buyers who got the number from that listing.
+- **Buyer interests** (Algorithm 5, `buyers/interests.py`): for signed-in buyers with `User.personalise` on (the default), searches (page 1, the same search once per 10 minutes), opened listings, saves, unlocks and requirements add 1 / 2 / 4 / 6 / 8 points to that crop, and half to its category. Points halve every 14 days, worked out when read, so there is no job to schedule. At most 50 keys are kept per buyer. Recording never fails a request. Buyers see and control it in Profile → Settings. Details: `docs/Buyer-Interest-Algorithm.md`.
 - **Production:** set `PAYMENTS_TEST_MODE=False`. Pack purchases and boosts are then refused until module 4 (payments) is connected.
 
 Run the tests with `python manage.py test buyers`.
