@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
-import { usePublicListings } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
+import { useSponsoredListings } from '../lib/sponsored.js'
 import CropCard from './CropCard.jsx'
 import Reveal from './Reveal.jsx'
 import SectionHeading from './SectionHeading.jsx'
@@ -9,10 +9,9 @@ import SectionHeading from './SectionHeading.jsx'
 const arrow =
   'hidden size-8 place-items-center rounded-full border border-card-line bg-white text-foreground shadow-sm transition hover:border-primary hover:text-primary active:scale-90 disabled:pointer-events-none disabled:opacity-40 md:grid'
 
-// Farmers' boosted listings. Hidden while there are none.
+// Farmers' boosted listings (Smart Boost: one per farmer, turns change every hour). Hidden while there are none.
 function SponsoredCrops() {
-  const { cards } = usePublicListings()
-  const items = cards.filter((listing) => listing.boosted)
+  const { cards: items } = useSponsoredListings(12)
   if (items.length === 0) return null
   return <SponsoredRail items={items} />
 }

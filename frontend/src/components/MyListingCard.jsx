@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, Clock, Eye, Images, MapPin, Package, Phone, Plus, Users, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
-import { hoursLeft, isBoosted } from '../lib/boost.js'
+import { boostClock, boostDay, endsSoon, hoursLeft, isBoosted, recentlyEnded } from '../lib/boost.js'
 import { deleteListing } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { timeAgo } from '../lib/time.js'
@@ -19,6 +19,8 @@ function MyListingCard({ listing }) {
   const live = listing.status === 'active'
   const title = listingTitle(listing, t.categories[listing.category])
   const unit = t.units[listing.unit] ?? listing.unit
+  const boosted = live && isBoosted(listing)
+  const ended = live && !boosted ? recentlyEnded(listing) : null
 
   useEffect(() => {
     if (confirming) cancelRef.current?.focus()
@@ -47,7 +49,7 @@ function MyListingCard({ listing }) {
             {t.listing.status[listing.status] ?? listing.status}
           </span>
         )}
-        {live && isBoosted(listing) && (
+        {boosted && (
           <span className="absolute top-3 right-3 flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
             <Zap className="size-3 fill-current" aria-hidden="true" />
             {t.boost.boosted} · {t.boost.timeLeft(hoursLeft(listing))}
@@ -103,6 +105,34 @@ function MyListingCard({ listing }) {
               </span>
             )}
           </p>
+          {boosted && listing.boost.views !== undefined && (
+            <p className="flex items-center gap-1 text-amber-700">
+              <Zap className="size-3.5" aria-hidden="true" />
+              {t.boost.during(listing.boost.views, listing.boost.unlocks)}
+            </p>
+          )}
+          {boosted && endsSoon(listing) && (
+            <p className="flex items-center justify-between gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-amber-900">
+              <span className="flex items-center gap-1">
+                <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                {t.boost.endsSoon(boostClock(listing.boost.until, t.locale))}
+              </span>
+              <Link to={`/boost?for=${listing.id}`} className="font-semibold text-amber-700 underline underline-offset-2">
+                {t.boost.extend}
+              </Link>
+            </p>
+          )}
+          {ended && (
+            <div className="rounded-2xl bg-amber-50 px-3 py-2 text-amber-900">
+              <p className="font-semibold">{t.boost.ended(boostDay(ended.endedAt, t.locale))}</p>
+              <p className="flex items-center justify-between gap-2">
+                {t.boost.report(ended.views, ended.unlocks)}
+                <Link to={`/boost?for=${listing.id}`} className="shrink-0 font-semibold text-amber-700 underline underline-offset-2">
+                  {t.boost.boostAgain}
+                </Link>
+              </p>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setShowBuyers(true)}

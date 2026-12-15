@@ -232,6 +232,18 @@ MAX_OPEN_REQUIREMENTS = 10
 
 # Boost plans: hours each plan adds (free while PAYMENTS_TEST_MODE is on).
 BOOST_PLANS = {'quick': 15, 'day': 30, 'weekend': 72}
+
+# Smart Boost (docs/Smart-Boost-Algorithm.md). While a boost runs, the listing gets bonus points on
+# top of its "best match" score:  bonus = BOOST_BONUS x relevance x price fairness x quality.
+BOOST_BONUS = 25                # base bonus points (the score itself is out of 100)
+BOOST_MAX_BONUS = 40            # never more than this
+BOOST_PRICE_FAIR = 0.20         # price up to 20% above the market average: full bonus
+BOOST_PRICE_HIGH = 0.50         # 20-50% above: half the bonus; more than 50% above: none
+BOOST_MARKET_MIN = 3            # other listings of the same crop needed to judge the price
+BOOST_BLOCK = 12                # in every 12 results ...
+BOOST_PER_BLOCK = 3             # ... at most 3 get the bonus (and 1 per farmer, never two in a row)
+BOOST_MAX_DAYS_AHEAD = 7        # a boost cannot be bought further ahead than this
+BOOST_REMIND_HOURS = 2          # farmers are reminded this long before a boost ends
 # Room for 5 phone photos in one upload (Django's default limit is 2.5 MB of form fields).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 

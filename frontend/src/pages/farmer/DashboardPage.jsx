@@ -1,6 +1,8 @@
 import { ChevronRight, ClipboardList, Package, Plus, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import MyListingCard, { EmptyListings, ListingsStatus } from '../../components/MyListingCard.jsx'
+import { listingTitle } from '../../data/sellOptions.js'
+import { boostClock, endsSoon } from '../../lib/boost.js'
 import { useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 
@@ -15,6 +17,8 @@ const actions = [
 function DashboardPage({ account }) {
   const t = useT()
   const { listings: mine, status, reload } = useMyListings(account)
+  // Boosts ending within 2 hours: remind the farmer to extend them.
+  const ending = mine.filter((listing) => listing.status === 'active' && endsSoon(listing))
 
   return (
     <main className="min-h-[calc(100svh-4rem)] bg-[#f8faf8]">
@@ -37,6 +41,20 @@ function DashboardPage({ account }) {
             </Link>
           ))}
         </div>
+
+        {ending.map((listing) => (
+          <Link
+            key={listing.id}
+            to={`/boost?for=${listing.id}`}
+            className="mt-6 flex animate-fade-up items-center gap-3 rounded-2xl bg-amber-50 p-4 text-amber-900 ring-1 ring-amber-200 transition hover:bg-amber-100"
+          >
+            <Zap className="size-5 shrink-0 text-amber-600" aria-hidden="true" />
+            <span className="min-w-0 flex-1 text-sm">
+              {t.boost.endsSoonBanner(listingTitle(listing, t.categories[listing.category]), boostClock(listing.boost.until, t.locale))}
+            </span>
+            <span className="shrink-0 text-sm font-semibold text-amber-700">{t.boost.extend}</span>
+          </Link>
+        ))}
 
         <section className="relative mt-8 animate-fade-up overflow-hidden rounded-[32px] bg-linear-to-r from-amber-500 to-orange-500 p-7 text-white shadow-lg shadow-orange-500/20 [animation-delay:340ms] md:p-8">
           <Zap className="pointer-events-none absolute -right-4 -bottom-12 size-56 rotate-12 text-white/10" aria-hidden="true" />

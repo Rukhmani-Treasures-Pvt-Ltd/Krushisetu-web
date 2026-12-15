@@ -93,7 +93,7 @@ Run the tests with `python manage.py test accounts`.
 
 | Endpoint | Who | What |
 |---|---|---|
-| `GET /api/listings/` | anyone | active listings, boosted first. `?q=` (every word must match; local names such as kanda/प्याज/कांदा find onion, Hindi/Marathi category names work, and when nothing matches a typo is fixed: the response then has `search.correctedTo`), `?category=` (Explore group such as `grains`, or a sell category), `?delivery=1`, `?sort=newest\|price-low\|price-high\|best` (best = score out of 100 from match, nearness to the signed-in viewer, freshness, quality and popularity; boosted still first), `?page=`, `?pageSize=` (max 100) |
+| `GET /api/listings/` | anyone | active listings. `?q=` (every word must match; local names such as kanda/प्याज/कांदा find onion, Hindi/Marathi category names work, and when nothing matches a typo is fixed: the response then has `search.correctedTo`), `?category=` (Explore group such as `grains`, or a sell category), `?delivery=1`, `?sort=newest\|price-low\|price-high\|best` (best = score out of 100 from match, nearness to the signed-in viewer, freshness, quality and popularity, plus the Smart Boost bonus for boosted listings, placed at most 3 per 12 results, 1 per farmer per 12 and never two in a row; a listing the bonus placed has `sponsored: true`. Newest and price sorts ignore boosts), `?page=`, `?pageSize=` (max 100) |
 | `GET /api/listings/<id>/` | anyone | an active listing; the owner also sees their hidden, rejected or sold ones |
 | `POST /api/listings/<id>/view/` | anyone | counts a view (not the owner, not the same person again within 6 hours) |
 | `GET /api/listings/mine/` | farmer | own listings, every status except deleted |
@@ -101,7 +101,9 @@ Run the tests with `python manage.py test accounts`.
 | `PATCH /api/listings/<id>/` | owner | multipart: any fields; photos with `newPhotos` + `photoOrder` (JSON list of existing photo ids and `"new"`) |
 | `DELETE /api/listings/<id>/` | owner | soft delete: hidden everywhere, kept for history |
 | `GET /api/listings/price-hint/` | farmer | `?category=&variety=&unit=` -> `{count, low, high, average}` per unit |
-| `POST /api/listings/<id>/boost/` | owner | `{plan: quick\|day\|weekend}`. Test mode: no payment yet |
+| `POST /api/listings/<id>/boost/` | owner | `{plan: quick\|day\|weekend}`. Test mode: no payment yet. A running boost is extended from its end time. `400 boost_too_long` when it would end more than 7 days ahead (`BOOST_MAX_DAYS_AHEAD`), `400 boost_same_crop` when the farmer already has a running boost on the same crop. A new boost resets the report (`boost.startedAt`, `boost.views`, `boost.unlocks`; after it ends the owner sees `lastBoost`) |
+| `GET /api/listings/<id>/boost-preview/` | owner | where the listing would be placed for a buyer in its own district searching its crop: `placeWithout`, `placeWith`, `total`, `bonus`, `maxBonus`, `factors {relevance, price, quality}`, `market {average, count, unit, percentAbove}`, `tips`. `400 listing_not_active`, `400 no_preview` |
+| `GET /api/listings/sponsored/` | anyone | Sponsored rows: running boosts with a bonus above 0, one per farmer, ordered by score + bonus for this viewer and turned by one place every hour. `?category=`, `?limit=` (1–24, default 8). Returns `{results, rotatesAt}` |
 | `GET /api/listings/<id>/buyers/` | owner | buyers who got the number from this listing: name, district, state, photo, `contactedAt`. Never their phone number |
 
 - The farmer's phone number is never in a listing response.

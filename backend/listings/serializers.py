@@ -17,6 +17,8 @@ class ListingSerializer(serializers.ModelSerializer):
     pricePerQuintal = serializers.DecimalField(source='price_per_quintal', max_digits=14, decimal_places=2, coerce_to_string=False)
     rejectReason = serializers.CharField(source='reject_reason')
     boost = serializers.SerializerMethodField()
+    lastBoost = serializers.SerializerMethodField()
+    sponsored = serializers.SerializerMethodField()
     photos = serializers.SerializerMethodField()
     seller = serializers.SerializerMethodField()
     contacts = serializers.SerializerMethodField()
@@ -28,14 +30,39 @@ class ListingSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'ownerId', 'category', 'group', 'variety', 'grade', 'quantity', 'unit', 'price', 'pricePerQuintal',
             'negotiable', 'location', 'state', 'district', 'delivery', 'description', 'status', 'rejectReason',
-            'views', 'boost', 'photos', 'seller', 'contacts', 'createdAt', 'updatedAt',
+            'views', 'boost', 'lastBoost', 'sponsored', 'photos', 'seller', 'contacts', 'createdAt', 'updatedAt',
         ]
         read_only_fields = fields
+
+    def _is_owner(self, listing):
+        request = self.context.get('request')
+        return request is not None and request.user.id == listing.owner_id
+
+    def _boost_report(self, listing, end):
+        """Views and number unlocks while the boost ran (owner only)."""
+        from buyers.models import ContactUnlock
+
+        start = listing.boost_started_at
+        unlocks = ContactUnlock.objects.filter(listing=listing, created_at__gte=start, created_at__lte=end).count() if start else 0
+        return {'startedAt': start, 'views': listing.boost_views, 'unlocks': unlocks}
 
     def get_boost(self, listing):
         if not listing.is_boosted:
             return None
-        return {'plan': listing.boost_plan, 'until': listing.boosted_until}
+        data = {'plan': listing.boost_plan, 'until': listing.boosted_until}
+        if self._is_owner(listing):
+            data.update(self._boost_report(listing, listing.boosted_until))
+        return data
+
+    def get_lastBoost(self, listing):
+        """The boost that has ended (owner only), for the "Boost ended" note and Boost again."""
+        if listing.is_boosted or not listing.boosted_until or not listing.boost_started_at or not self._is_owner(listing):
+            return None
+        return {'plan': listing.boost_plan, 'endedAt': listing.boosted_until, **self._boost_report(listing, listing.boosted_until)}
+
+    def get_sponsored(self, listing):
+        """True when a Smart Boost bonus placed this listing (best match / Sponsored rows): show the tag."""
+        return bool(getattr(listing, 'sponsored', False))
 
     def get_photos(self, listing):
         request = self.context.get('request')

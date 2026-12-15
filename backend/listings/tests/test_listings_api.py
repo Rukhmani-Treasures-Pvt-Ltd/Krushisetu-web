@@ -125,7 +125,7 @@ class ListingApiTests(TestCase):
 
     # ---------- browse ----------
 
-    def test_public_list_shows_active_only_boosted_first(self):
+    def test_public_list_shows_active_only_and_respects_the_chosen_sort(self):
         old = self.create().data
         new = self.create(user=self.other, category='vegetables', variety='Nashik Red Onion', unit='kg', price='20', delivery='pickup').data
         hidden = self.create(variety='Lokwan').data
@@ -135,14 +135,15 @@ class ListingApiTests(TestCase):
 
         ids = lambda response: [item['id'] for item in response.data['results']]  # noqa: E731
         url = reverse('listings:list')
-        self.assertEqual(ids(self.client.get(url)), [old['id'], new['id']])
+        # Newest and price sorts are what the buyer asked for: a boost does not change them (Smart Boost
+        # only adds points in "best match").
+        self.assertEqual(ids(self.client.get(url)), [new['id'], old['id']])
         self.assertEqual(ids(self.client.get(url, {'category': 'vegetables'})), [new['id']])
         self.assertEqual(ids(self.client.get(url, {'q': 'onion nashik'})), [new['id']])
         self.assertEqual(ids(self.client.get(url, {'delivery': '1'})), [old['id']])
-        # ₹20/kg = ₹2,000/quintal, cheaper than ₹2,800/quintal; boosted still first.
-        self.assertEqual(ids(self.client.get(url, {'sort': 'price-low'})), [old['id'], new['id']])
-        Listing.objects.update(boosted_until=None)
+        # ₹20/kg = ₹2,000/quintal, cheaper than ₹2,800/quintal.
         self.assertEqual(ids(self.client.get(url, {'sort': 'price-low'})), [new['id'], old['id']])
+        self.assertEqual(ids(self.client.get(url, {'sort': 'price-high'})), [old['id'], new['id']])
         self.assertEqual(self.client.get(url, {'pageSize': 1}).data['count'], 2)
 
     def test_seller_name_only_for_signed_in_users(self):

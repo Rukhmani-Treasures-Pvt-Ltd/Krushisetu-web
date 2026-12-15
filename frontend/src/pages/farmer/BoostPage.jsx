@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { ArrowLeft, Check, ChevronDown, CircleCheck, Plus, Star, Zap } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, CircleCheck, Plus, Star, Zap } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { listingTitle } from '../../data/sellOptions.js'
 import { boostEnds, boostPlans } from '../../lib/boost.js'
 import { ListingsStatus } from '../../components/MyListingCard.jsx'
-import { boostListing, useMyListings } from '../../lib/cropListings.js'
+import { boostListing, fetchBoostPreview, useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 
 const card = 'rounded-2xl border border-card-line bg-white p-5 shadow-sm'
@@ -69,6 +69,87 @@ function ListingPicker({ t, mine, selected, onSelect }) {
           {t.boost.extends(formatTime(ends, t.locale))}
         </p>
       )}
+    </section>
+  )
+}
+
+// Smart Boost preview: where the chosen listing shows for buyers in its district who search its crop,
+// without and with a boost, and what would make the boost stronger (price, photos/description).
+function BoostPreview({ t, listing }) {
+  const text = t.boost.preview
+  // Asked again when another listing is chosen, after boosting, or after a price change.
+  const key = `${listing.id}|${listing.boost?.until ?? ''}|${listing.price}`
+  const [result, setResult] = useState({ key: null, data: null })
+
+  useEffect(() => {
+    let current = true
+    fetchBoostPreview(listing.id)
+      .then((data) => current && setResult({ key, data }))
+      .catch(() => current && setResult({ key, data: null }))
+    return () => {
+      current = false
+    }
+  }, [key, listing.id])
+
+  if (result.key !== key || !result.data) {
+    return (
+      <section className={card}>
+        <p role="status" className="text-sm text-muted">
+          {result.key === key ? text.error : text.loading}
+        </p>
+      </section>
+    )
+  }
+
+  const { data } = result
+  const crop = t.categories[data.search] ?? data.search
+  const unit = t.units[data.market.unit] ?? data.market.unit
+  const { price, quality } = data.factors
+  const priceText =
+    price === 0
+      ? text.priceTooHigh(data.market.percentAbove)
+      : price < 1
+        ? text.priceHigh(data.market.percentAbove)
+        : data.market.average
+          ? text.priceFair(data.market.average.toLocaleString('en-IN'), unit)
+          : text.priceUnknown
+  const checks = [
+    { ok: price === 1, text: priceText },
+    { ok: quality === 1, text: quality === 1 ? text.qualityGood : text.qualityLow },
+  ]
+  const place = (n) => (n ? text.place(n, data.total) : '–')
+
+  return (
+    <section className={card} aria-labelledby="boost-preview">
+      <h2 id="boost-preview" className="font-semibold text-foreground">
+        {text.title}
+      </h2>
+      <p className="mt-1 text-sm text-muted">{text.intro(crop, data.district)}</p>
+      <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
+        <div className="rounded-2xl bg-[#f3f5f3] p-3">
+          <p className="text-xs text-muted">{text.now}</p>
+          <p className="text-xl font-bold text-foreground">{place(data.placeWithout)}</p>
+        </div>
+        <ArrowRight className="size-5 text-amber-500" aria-hidden="true" />
+        <div className="rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200">
+          <p className="text-xs text-amber-800">{text.withBoost}</p>
+          <p className="text-xl font-bold text-amber-600">{place(data.placeWith)}</p>
+        </div>
+      </div>
+      <p className="mt-4 text-sm font-semibold text-amber-700">{text.bonus(Number(data.bonus.toFixed(1)), data.maxBonus)}</p>
+      <ul className="mt-2 space-y-1.5">
+        {checks.map(({ ok, text: line }) => (
+          <li key={line} className="flex items-start gap-2 text-sm text-foreground">
+            {ok ? (
+              <CircleCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            ) : (
+              <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+            )}
+            {line}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-muted">{text.note}</p>
     </section>
   )
 }
@@ -144,6 +225,7 @@ function BoostPage({ account }) {
   const [listingId, setListingId] = useState(params.get('for'))
   const [plan, setPlan] = useState(null)
   const [done, setDone] = useState(null)
+  // false, or the server's error code (e.g. boost_same_crop) to show the right message.
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -160,8 +242,8 @@ function BoostPage({ account }) {
       setDone({ title: listingTitle(boosted, t.categories[boosted.category]), until: boosted.boost.until })
       setPlan(null)
       window.scrollTo({ top: 0, behavior: 'smooth' })
-    } catch {
-      setFailed(true)
+    } catch (error) {
+      setFailed(error?.code ?? true)
     } finally {
       setBusy(false)
     }
@@ -198,7 +280,10 @@ function BoostPage({ account }) {
           {mine.length === 0 && status !== 'ready' ? (
             <ListingsStatus status={status} onRetry={reload} />
           ) : mine.length > 0 ? (
-            <ListingPicker t={t} mine={mine} selected={selected} onSelect={setListingId} />
+            <>
+              <ListingPicker t={t} mine={mine} selected={selected} onSelect={setListingId} />
+              <BoostPreview t={t} listing={selected} />
+            </>
           ) : (
             <section className={`${card} text-center`}>
               <p className="text-muted">{t.boost.noListings}</p>
@@ -237,7 +322,7 @@ function BoostPage({ account }) {
             <p className="mt-2 text-xs text-muted">{t.boost.testMode}</p>
             {failed && (
               <p role="alert" className="mt-1 text-sm text-red-600">
-                {t.boost.saveError}
+                {t.boost.errors[failed] ?? t.boost.saveError}
               </p>
             )}
           </div>

@@ -1,13 +1,16 @@
 """Crop listings API.
 
-Public:  browse active listings (search, sort by best match / newest / price), open one, count a view.
-Farmers: create (multipart: fields + photos), edit, delete, list their own, price hint, test-mode boost.
+Public:  browse active listings (search, sort by best match / newest / price), open one, count a view,
+         Sponsored rows (boosted listings, turns rotate every hour).
+Farmers: create (multipart: fields + photos), edit, delete, list their own, price hint, test-mode boost,
+         boost preview (where the listing would show with and without a boost).
 Errors the app shows come back as {"code": "...", "detail": "..."} like the accounts API.
 """
 import json
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.core.cache import cache
@@ -29,8 +32,8 @@ from accounts.views import error
 
 from .models import Listing, ListingPhoto
 from core.photos import PhotoError, process_photo
-from .ranking import rank
-from .search import current_speller, filter_listings, parse_query
+from .ranking import rank, score_listings
+from .search import current_speller, filter_listings, item_key, parse_query
 from .serializers import BoostSerializer, ListingBuyerSerializer, ListingSerializer, ListingWriteSerializer, PriceHintSerializer
 
 VIEW_REPEAT_SECONDS = 6 * 60 * 60
@@ -129,7 +132,7 @@ def owned_listing(request, pk):
 
 
 class ListingListCreateView(APIView):
-    """GET: active listings, boosted first. POST (farmer, multipart): publish a listing."""
+    """GET: active listings (newest, price or best match). POST (farmer, multipart): publish a listing."""
 
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     throttle_scope = 'listing_create'
@@ -158,14 +161,16 @@ class ListingListCreateView(APIView):
                 query, found = fixed, filter_listings(listings, fixed)
         listings = found
         if params.get('sort') == 'best':
-            # Algorithm 2: score out of 100 (match, nearness to the viewer, freshness, quality, popularity).
+            # Algorithm 2: score out of 100 (match, nearness to the viewer, freshness, quality, popularity),
+            # plus Smart Boost bonus points for boosted listings (at most 3 per 12 results, marked sponsored).
             listings = rank(listings, query, request.user if request.user.is_authenticated else None)
         else:
+            # The buyer chose this order, so a boost does not change it.
             sort = {
                 'price-low': ['price_per_quintal', '-created_at'],
                 'price-high': ['-price_per_quintal', '-created_at'],
             }.get(params.get('sort'), ['-created_at'])
-            listings = listings.order_by('-boosted', *sort)
+            listings = listings.order_by(*sort)
 
         paginator = ListingPagination()
         page = paginator.paginate_queryset(listings, request, view=self)
@@ -274,7 +279,10 @@ class ListingViewView(APIView):
         if listing.owner_id != getattr(user, 'id', None):
             who = f'user:{user.id}' if user else f'ip:{IpScopedThrottle().get_ident(request)}'
             if cache.add(f'listing-view:{listing.pk}:{who}', 1, VIEW_REPEAT_SECONDS):
-                Listing.objects.filter(pk=listing.pk).update(views=F('views') + 1)
+                changes = {'views': F('views') + 1}
+                if listing.is_boosted:
+                    changes['boost_views'] = F('boost_views') + 1  # for the farmer's boost report
+                Listing.objects.filter(pk=listing.pk).update(**changes)
                 counted = True
         listing.refresh_from_db(fields=['views'])
         return Response({'views': listing.views, 'counted': counted})
@@ -342,8 +350,117 @@ class BoostView(APIView):
         if listing.status != Listing.Status.ACTIVE:
             return error('listing_not_active', 'Only live listings can be boosted.')
         plan = form.validated_data['plan']
-        start = max(timezone.now(), listing.boosted_until or timezone.now())
-        listing.boosted_until = start + timedelta(hours=settings.BOOST_PLANS[plan])
+        now = timezone.now()
+        running = listing.is_boosted
+        # A new plan adds its hours after the running boost, so the bonus never stops in between.
+        until = (listing.boosted_until if running else now) + timedelta(hours=settings.BOOST_PLANS[plan])
+        if until - now > timedelta(days=settings.BOOST_MAX_DAYS_AHEAD):
+            return error('boost_too_long', f'A listing can be boosted at most {settings.BOOST_MAX_DAYS_AHEAD} days ahead.')
+        crop = item_key(listing.category, listing.variety)
+        others = Listing.objects.filter(owner=request.user, status=Listing.Status.ACTIVE, boosted_until__gt=now).exclude(pk=listing.pk)
+        if any(item_key(other.category, other.variety) == crop for other in others):
+            return error('boost_same_crop', 'You already have a boosted listing of this crop. Boost one listing per crop at a time.')
+        listing.boosted_until = until
         listing.boost_plan = plan
-        listing.save(update_fields=['boosted_until', 'boost_plan'])
+        fields = ['boosted_until', 'boost_plan']
+        if not running:  # a new boost: its report starts from zero
+            listing.boost_started_at = now
+            listing.boost_views = 0
+            fields += ['boost_started_at', 'boost_views']
+        listing.save(update_fields=fields)
         return Response(serialize(reload(listing), request))
+
+
+class SponsoredListingsView(APIView):
+    """GET ?category=&limit= -> boosted listings for the Sponsored rows, one per farmer.
+
+    Ordered by score + Smart Boost bonus for this viewer, then rotated by one place every hour so every
+    boosted farmer gets turns at the front (no longer just the newest four). Listings whose bonus is 0
+    (price more than 50% above the market average) are left out."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        try:
+            limit = min(max(int(request.query_params.get('limit', 8)), 1), 24)
+        except ValueError:
+            limit = 8
+        now = timezone.now()
+        listings = with_details(boosted_first(Listing.objects.filter(status=Listing.Status.ACTIVE, boosted_until__gt=now)))
+        category = request.query_params.get('category', '').strip()
+        if category:
+            listings = listings.filter(Q(group=category) | Q(category=category))
+        viewer = request.user if request.user.is_authenticated else None
+        best_per_farmer = {}
+        for listing in score_listings(listings, parse_query(''), viewer):
+            listing.final = listing.score + listing.bonus
+            current = best_per_farmer.get(listing.owner_id)
+            if listing.bonus > 0 and (current is None or listing.final > current.final):
+                best_per_farmer[listing.owner_id] = listing
+        ordered = sorted(best_per_farmer.values(), key=lambda l: (-l.final, -l.id))
+        hour = int(now.timestamp() // 3600)
+        if ordered:
+            turn = hour % len(ordered)
+            ordered = ordered[turn:] + ordered[:turn]
+        for listing in ordered:
+            listing.sponsored = True
+        rotates_at = datetime.fromtimestamp((hour + 1) * 3600, tz=timezone.get_current_timezone())
+        return Response({
+            'results': ListingSerializer(ordered[:limit], many=True, context={'request': request}).data,
+            'rotatesAt': rotates_at,
+        })
+
+
+class BoostPreviewView(APIView):
+    """GET -> where your listing shows for buyers in its district who search its crop, without and with a boost,
+    the Smart Boost factors, and tips that would make the boost stronger."""
+
+    permission_classes = [IsFarmer]
+
+    def get(self, request, pk):
+        listing = owned_listing(request, pk)
+        if listing.status != Listing.Status.ACTIVE:
+            return error('listing_not_active', 'Only live listings can be boosted.')
+        crop = item_key(listing.category, listing.variety)
+        query = parse_query(crop)
+        buyer = SimpleNamespace(state=listing.state, district=listing.district)  # a nearby buyer
+        pool = filter_listings(with_details(boosted_first(Listing.objects.filter(status=Listing.Status.ACTIVE))), query)
+
+        def place_of(ranked):
+            return next((i + 1 for i, item in enumerate(ranked) if item.id == listing.id), None)
+
+        without = rank(pool, query, buyer, boosted={listing.id: False})
+        with_boost = rank(pool, query, buyer, boosted={listing.id: True})
+        me = next((item for item in with_boost if item.id == listing.id), None)
+        if me is None:
+            return error('no_preview', 'Could not work out a preview for this listing.')
+
+        per_unit = Listing.PER_QUINTAL[listing.unit]
+        average = me.market['average']
+        above = round((float(listing.price_per_quintal) / float(average) - 1) * 100) if average else None
+        tips = []
+        if me.factors['price'] == 0:
+            tips.append({'code': 'price_too_high', 'percent': above})
+        elif me.factors['price'] < 1:
+            tips.append({'code': 'price_high', 'percent': above})
+        if me.factors['quality'] < 1:
+            tips.append({'code': 'add_details'})
+        return Response({
+            'search': crop,
+            'district': listing.district,
+            'state': listing.state,
+            'total': len(without),
+            'placeWithout': place_of(without),
+            'placeWith': place_of(with_boost),
+            'score': me.score,
+            'bonus': me.bonus,
+            'maxBonus': settings.BOOST_MAX_BONUS,
+            'factors': me.factors,
+            'market': {
+                'average': int((Decimal(average) / per_unit).quantize(Decimal(1))) if average else None,
+                'count': me.market['count'],
+                'unit': listing.unit,
+                'percentAbove': above,
+            },
+            'tips': tips,
+        })

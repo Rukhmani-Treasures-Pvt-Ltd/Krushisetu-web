@@ -192,6 +192,9 @@ export function countView(listing) {
   api(`/listings/${listing.id}/view/`, { method: 'POST' }).catch(() => {})
 }
 
+// Smart Boost preview for the farmer's listing: place without/with a boost, bonus factors, tips. Throws ApiError.
+export const fetchBoostPreview = (id) => api(`/listings/${id}/boost-preview/`)
+
 // Similar active listings' prices: { count, low, high, average } per chosen unit, or null on failure.
 export async function suggestPrice({ category, variety, unit }, excludeId) {
   const params = new URLSearchParams({ category, variety, unit })
@@ -226,6 +229,8 @@ export function toCardListing(listing) {
     // No name for signed-out visitors (the server leaves it out).
     seller: { name: listing.seller?.name ?? null, verified: false },
     boosted: Boolean(listing.boost) && Date.parse(listing.boost.until) > Date.now(),
+    // Smart Boost placed this card with its bonus (best match, Sponsored rows): show the Sponsored tag.
+    sponsored: Boolean(listing.sponsored),
     // The original listing, so the card can show its crop name in the reader's language.
     source: listing,
   }

@@ -145,12 +145,14 @@ class BestMatchApiTests(TestCase):
         new = self.make(days_old=1)
         self.assertEqual(self.best(), [new.id, old.id])
 
-    def test_boosted_listings_still_come_first(self):
-        boosted = self.make(district='Pune', days_old=20)
-        best = self.make(photos=3, grade='Premium', delivery='both')
-        boosted.boosted_until = self.now + timedelta(hours=5)
-        boosted.save(update_fields=['boosted_until'])
-        self.assertEqual(self.best(), [boosted.id, best.id])
+    def test_boosted_listing_gets_bonus_points_not_the_top_spot(self):
+        weak_boosted = self.make(district='Pune', days_old=20)          # score 46, bonus 25 x 0.6 (no photo) = 15
+        best = self.make(photos=3, grade='Premium', delivery='both')     # score 67
+        Listing.objects.filter(pk=weak_boosted.pk).update(boosted_until=self.now + timedelta(hours=5))
+        response = self.client.get(reverse('listings:list'), {'sort': 'best'})
+        results = response.data['results']
+        self.assertEqual([item['id'] for item in results], [best.id, weak_boosted.id])  # +25 is not enough
+        self.assertEqual([item['sponsored'] for item in results], [False, True])
 
     def test_other_sorts_unchanged(self):
         older = self.make(photos=3, grade='Premium', days_old=2)

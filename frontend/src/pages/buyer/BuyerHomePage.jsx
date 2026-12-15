@@ -6,6 +6,7 @@ import { categories } from '../../data/categories.js'
 import { contactCredits } from '../../lib/buyer.js'
 import { useCategoryCounts, usePublicListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
+import { useSponsoredListings } from '../../lib/sponsored.js'
 
 function SectionTitle({ icon, title, t }) {
   return (
@@ -71,7 +72,8 @@ function BuyerHomePage({ account }) {
   const t = useT()
   const { cards, status } = usePublicListings()
   const counts = useCategoryCounts()
-  const sponsored = cards.filter((listing) => listing.boosted).slice(0, 4)
+  // Smart Boost: one per farmer, ordered for this buyer, turns change every hour (not just the newest four).
+  const { cards: sponsored } = useSponsoredListings(4)
   const recent = [...cards].sort((a, b) => b.source.createdAt.localeCompare(a.source.createdAt)).slice(0, 8)
 
   return (

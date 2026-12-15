@@ -50,7 +50,7 @@ function CropCard({ listing, sponsored = false, row = false }) {
           </span>
         ) : (
           <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5">
-            {listing.boosted && (
+            {listing.sponsored && (
               <span className={`${pill} bg-sponsored! text-white`}>
                 <Star className="size-3 fill-current" aria-hidden="true" />
                 {t.card.sponsored}

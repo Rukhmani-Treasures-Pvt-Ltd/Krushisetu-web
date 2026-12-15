@@ -11,7 +11,7 @@ QUALITY 3+ photos 5 (1-2 photos 2), grade Premium 4 / A 3 / B 1 / C 0, delivery 
 POPULAR min(10, 3 x log2(1 + saves + 2 x unlocks)) over the last 30 days; the log keeps
         a few popular listings from taking over.
 
-Used for `?sort=best`. Boosted listings still come first (until Algorithm 3 adds sponsored slots).
+Used for `?sort=best`. Boosted listings get Smart Boost bonus points on top (boost.py).
 """
 import math
 from datetime import timedelta
@@ -19,6 +19,7 @@ from datetime import timedelta
 from django.db.models import Count
 from django.utils import timezone
 
+from . import boost
 from .search import ASCII_WORD, SHORT, categories_for, item_key, normalise
 
 MAX_CANDIDATES = 500
@@ -112,16 +113,30 @@ def score_parts(listing, query, viewer, now, popular):
     }
 
 
-def rank(listings, query, viewer=None):
-    """Listings in "best match" order: boosted first, then score, then newest.
-    `listings` is a queryset from with_details(boosted_first(...)); at most 500 newest are ranked.
-    O(n log n) for n <= 500, plus two queries for popularity."""
+def score_listings(listings, query, viewer=None, boosted=None):
+    """Loads up to 500 newest listings and sets on each: .score (0-100), .match, .parts and .bonus
+    (Smart Boost points, 0 when not boosted). `listings` is a queryset from with_details(boosted_first(...)).
+    `boosted` ({listing id: True/False}) pretends a listing is or is not boosted (boost preview)."""
     now = timezone.now()
     candidates = list(listings.order_by('-created_at', '-id')[:MAX_CANDIDATES])
-    popular = popularity([listing.id for listing in candidates], now)
-    scored = []
     for listing in candidates:
-        listing.score = round(sum(score_parts(listing, query, viewer, now, popular).values()), 2)
-        scored.append(listing)
-    scored.sort(key=lambda l: (not l.boosted, -l.score, -l.created_at.timestamp(), -l.id))
-    return scored
+        if boosted and listing.id in boosted:
+            listing.boosted = boosted[listing.id]
+    popular = popularity([listing.id for listing in candidates], now)
+    for listing in candidates:
+        listing.parts = score_parts(listing, query, viewer, now, popular)
+        listing.match = listing.parts['match']
+        listing.score = round(sum(listing.parts.values()), 2)
+    market = boost.market_averages([listing for listing in candidates if listing.boosted])
+    for listing in candidates:
+        if listing.boosted:
+            boost.compute_bonus(listing, listing.match, query.empty, market)
+        else:
+            listing.bonus = 0
+    return candidates
+
+
+def rank(listings, query, viewer=None, boosted=None):
+    """Listings in "best match" order: score, plus Smart Boost bonuses within the per-page limits.
+    O(n log n + n x B) for n <= 500 listings of which B are boosted, plus three queries."""
+    return boost.place(score_listings(listings, query, viewer, boosted))

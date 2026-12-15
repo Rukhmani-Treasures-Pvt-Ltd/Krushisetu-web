@@ -1,6 +1,6 @@
 # KrushiSetu — Boost, Search & Recommendation Algorithm
 
-**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3); the others are proposals.
+**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3). **Algorithm 3 was replaced by Smart Boost**, stage 1 built (see section 6 and `Smart-Boost-Algorithm.md`); the others are proposals.
 **Covers:** how listings are ranked, how paid boosts are shown fairly, how search understands
 local names and spelling mistakes, and how buyers get "Recommended for you".
 **Stack:** Django 6 + DRF + PostgreSQL + Redis (backend), React 19 (frontend).
@@ -456,7 +456,7 @@ Code: `backend/listings/ranking.py`, used by `GET /api/listings/?sort=best`. Exp
 **Best match** (Hindi "सबसे सही", Marathi "सर्वोत्तम जुळणारे"); Newest / price sorts work as before.
 
 - **Only for `sort=best`.** Newest and price sorts stay plain database sorts (no 500 limit there).
-- **Boosted listings still come first** until Algorithm 3 adds sponsored slots.
+- **Boosted listings no longer come first.** Smart Boost (section 6) gives them bonus points on top of this score instead.
 - **Popularity uses two grouped queries** (saves, and distinct buyers who unlocked, in the last 30 days) for all
   candidates at once, instead of extra joins; photo counts come from the photos already loaded for the cards.
 - **MATCH uses the same word rules as the search filter** (short expanded spellings must be whole words).
@@ -466,6 +466,8 @@ Code: `backend/listings/ranking.py`, used by `GET /api/listings/?sort=best`. Exp
 ---
 
 ## 6. Algorithm 3 — Sponsored slots with fair rotation
+
+> **Replaced by Smart Boost (built, stage 1).** Instead of fixed slots, a boosted listing gets bonus points: 25 × relevance × price fairness × quality, at most 40. A greedy placement allows at most 3 sponsored listings per 12 results, 1 per farmer, never two in a row. The Sponsored rows show one listing per farmer, turned every hour. Full description, code and flow charts: `docs/Smart-Boost-Algorithm.md` (PDF: `KrushiSetu-Smart-Boost-Algorithm.pdf`). The slot design below is kept for reference.
 
 ### 6.1 Rules
 

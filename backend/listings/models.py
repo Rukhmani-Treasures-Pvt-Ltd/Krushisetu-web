@@ -85,6 +85,9 @@ class Listing(models.Model):
     views = models.PositiveIntegerField(default=0)
     boost_plan = models.CharField(max_length=20, blank=True)
     boosted_until = models.DateTimeField(null=True, blank=True)
+    # When the current (or last) boost started, and how many views it got (for the farmer's boost report).
+    boost_started_at = models.DateTimeField(null=True, blank=True)
+    boost_views = models.PositiveIntegerField(default=0)
 
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
