@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, CreditCard, FileText, Handshake, LayoutDashboard, LifeBuoy, Newspaper, ShieldCheck, ShoppingBasket, Sprout,
+  BarChart3, Bell, CreditCard, FileText, Handshake, LayoutDashboard, LifeBuoy, Newspaper, SearchX, ShieldCheck, ShoppingBasket, Sprout,
   Store, Tractor, Users, WalletCards,
 } from 'lucide-react'
 
@@ -23,6 +23,8 @@ export const nav = [
     label: 'Crop Listings', icon: Sprout, base: '/admin/listings',
     items: [['All Listings', '/admin/listings'], ['Hidden', '/admin/listings?tab=inactive'], ['Rejected', '/admin/listings?tab=rejected'], ['Deleted by Farmer', '/admin/listings?tab=deleted']],
   },
+  // Algorithm 8: searches no listing matched (crops buyers want that nobody is selling).
+  { label: 'Searched, Not Listed', icon: SearchX, to: '/admin/search-gaps' },
   { label: 'Connections', icon: Handshake, to: '/admin/connections' },
   {
     label: 'Transactions', icon: CreditCard, base: '/admin/transactions',

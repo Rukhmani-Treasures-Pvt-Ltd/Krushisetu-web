@@ -3,7 +3,7 @@
 **Status:** Algorithm 5 is built and tested (15 December 2026).
 **Covers:** how KrushiSetu learns which crops a buyer is interested in, how old activity fades, how the buyer sees and controls it, and the code that does it.
 **Code:** `backend/buyers/interests.py`, `buyers/models.py` (`BuyerInterest`), `buyers/views.py` (`InterestsView`, unlock and save hooks), `listings/views.py` (search and open hooks), `requirements/views.py` (requirement hook), `accounts/models.py` (`personalise`), `config/settings.py`; frontend `lib/interests.js`, `i18n/interests.js`, `pages/buyer/BuyerProfilePage.jsx` (`InterestsCard`).
-**Builds on:** Algorithm 1 (query understanding, `listings/search.py`). **Used by:** Algorithm 6, "Recommended for you" (next), which reads `top_interests()`. Both are described in `Boost-Search-Recommendation-Algorithm.md`, sections 8 and 9.
+**Builds on:** Algorithm 1 (query understanding, `listings/search.py`). **Used by:** Algorithm 6, "Recommended for you" (built, `Recommendation-Algorithm.md`), which reads `top_interests()`. Both are described in `Boost-Search-Recommendation-Algorithm.md`, sections 8 and 9.
 
 ---
 
@@ -429,7 +429,9 @@ The browser check found two bugs, both fixed:
 
 ---
 
-## 15. What comes next: Algorithm 6, "Recommended for you"
+## 15. Used by Algorithm 6, "Recommended for you"
+
+> **Built** after this document was written: see `Recommendation-Algorithm.md`. The row is on the buyer's home page only, has no sponsored card, and the cold start reuses Algorithm 2. The plan as it was:
 
 Algorithm 6 turns this profile into a row of listings on the buyer's home and Explore pages:
 

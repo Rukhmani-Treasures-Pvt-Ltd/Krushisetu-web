@@ -7,7 +7,7 @@ from rest_framework import serializers
 from accounts.models import User
 from accounts.serializers import PhoneField, TrimmedChar
 from buyers.models import ContactUnlock, CreditEntry
-from listings.models import Listing
+from listings.models import Listing, SearchGap
 from requirements.models import Offer, Requirement
 
 from .models import Activity
@@ -81,6 +81,29 @@ class AdminListingSerializer(serializers.ModelSerializer):
 
     def get_owner(self, listing):
         return person(listing.owner)
+
+
+class AdminSearchGapSerializer(serializers.ModelSerializer):
+    """A search nobody's listing matched (Algorithm 8). nowListed: active listings of its crops now
+    (context['crop_counts']), or None when no crop was recognised in it."""
+
+    items = serializers.SerializerMethodField()
+    nowListed = serializers.SerializerMethodField()
+    firstSearchedAt = serializers.DateTimeField(source='first_searched_at')
+    lastSearchedAt = serializers.DateTimeField(source='last_searched_at')
+
+    class Meta:
+        model = SearchGap
+        fields = ['id', 'text', 'items', 'searches', 'nowListed', 'firstSearchedAt', 'lastSearchedAt']
+        read_only_fields = fields
+
+    def get_items(self, gap):
+        return [item for item in gap.items.split(',') if item]
+
+    def get_nowListed(self, gap):
+        items = self.get_items(gap)
+        counts = self.context.get('crop_counts', {})
+        return sum(counts.get(item, 0) for item in items) if items else None
 
 
 class AdminUnlockSerializer(serializers.ModelSerializer):

@@ -24,7 +24,7 @@ from listings.search import reset_speller
 
 MEDIA = tempfile.mkdtemp(prefix='krushisetu-test-impressions-')
 STRONG = {'photos': 3, 'grade': 'Premium', 'delivery': 'both', 'description': 'Sorted and bagged onions, ready to load today.'}
-
+ 
 
 def image():
     out = BytesIO()

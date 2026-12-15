@@ -9,6 +9,7 @@ urlpatterns = [
     path('mine/', views.MyListingsView.as_view(), name='mine'),
     path('price-hint/', views.PriceHintView.as_view(), name='price-hint'),
     path('sponsored/', views.SponsoredListingsView.as_view(), name='sponsored'),
+    path('suggest/', views.SuggestView.as_view(), name='suggest'),
     path('<int:pk>/', views.ListingDetailView.as_view(), name='detail'),
     path('<int:pk>/view/', views.ListingViewView.as_view(), name='view'),
     path('<int:pk>/boost/', views.BoostView.as_view(), name='boost'),

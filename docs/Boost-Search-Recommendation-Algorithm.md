@@ -1,6 +1,6 @@
 # KrushiSetu — Boost, Search & Recommendation Algorithm
 
-**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3). **Algorithm 3 was replaced by Smart Boost**, stage 1 built (see section 6 and `Smart-Boost-Algorithm.md`). **Algorithm 4 is built** (section 7). **Algorithm 5 is built** (section 8 and `Buyer-Interest-Algorithm.md`). The others are proposals.
+**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3). **Algorithm 3 was replaced by Smart Boost**, stage 1 built (see section 6 and `Smart-Boost-Algorithm.md`). **Algorithm 4 is built** (section 7). **Algorithm 5 is built** (section 8 and `Buyer-Interest-Algorithm.md`). **Algorithm 6 is built** (section 9 and `Recommendation-Algorithm.md`). **Algorithm 7 is built** (section 10 and `Search-Suggestions-Algorithm.md`). **Algorithm 8 is built** (section 11 and `No-Results-Algorithm.md`). All eight algorithms are now built.
 **Covers:** how listings are ranked, how paid boosts are shown fairly, how search understands
 local names and spelling mistakes, and how buyers get "Recommended for you".
 **Stack:** Django 6 + DRF + PostgreSQL + Redis (backend), React 19 (frontend).
@@ -731,6 +731,8 @@ def top_interests(buyer, items=3, categories=2, minimum=0.5):
 
 ## 9. Algorithm 6 — "Recommended for you"
 
+> **Built** (`buyers/recommend.py`, `GET /api/buyer/recommendations/`, a row on the buyer's home page). Affinity, the 60/40 formula and the greedy diversity pass are as planned below. Differences: no sponsored card in the row (the Sponsored row is right above it, so recommendations stay unpaid); cold start and top-up reuse Algorithm 2's score (near district 20 / state 10, fresh, quality, popular) instead of a separate 7-day trending query; the requirement rule is covered by Algorithm 5 (a requirement adds 8 points); each card carries `because` (`item:onion`, `cat:vegetables` or `popular`). Full description and code: `docs/Recommendation-Algorithm.md`. The plan below is kept for reference.
+
 **Type:** content-based filtering (recommend more of what the buyer showed interest in)
 + greedy diversity re-rank. No machine learning, no training data.
 
@@ -843,6 +845,8 @@ def cold_start(buyer):
 
 ## 10. Algorithm 7 — Search suggestions (autocomplete trie)
 
+> **Built** (`listings/suggest.py`, `GET /api/listings/suggest/?q=`, a suggestion list under the Explore and header search boxes). The trie with a stored top-K per node is as planned below. Differences: Explore categories (three languages) and states are suggested too; one line per crop under each prefix (`pya` → one Onion line); 10 kept per node and 6 shown; the whole text is tried first, then only the last word (`onion nas` → "onion Nashik"); a buyer's interests (Algorithm 5) come first instead of recent searches on the device; the counts come from one pass over the active listings, not a query per crop; each suggestion carries `kind`, `count` and the ready `query` (a category becomes the Explore filter). Full description and code: `docs/Search-Suggestions-Algorithm.md`. The plan below is kept for reference.
+
 **Trie** = a tree where each edge is one letter. Every node keeps the **top 8 suggestions**
 for that prefix, so answering is just "walk the letters of the prefix, return the stored list".
 
@@ -923,6 +927,8 @@ def build_autocomplete():
 ---
 
 ## 11. Algorithm 8 — When a search finds nothing
+
+> **Built** (`listings/nothing_found.py`, inside `GET /api/listings/`; a notice on Explore; admin screen "Searched, Not Listed" at `GET /api/admin/search-gaps/`). Steps 1–4 are as planned below. Differences: when a category filter is on, that category is the related one; related listings are ranked as browsing (nearest first) because they do not contain the words; the requirement draft maps each crop to a requirement category (rice is its own, jowar goes to Others; unknown words become the variety) and a visitor keeps it through sign-in; instead of a `SearchLog` row per search, one `SearchGap` row per search text is counted, only for buyers and visitors, once per viewer per 10 minutes, not on page 2, and not when the crop is listed but hidden by filters; the report shows whether each crop has been listed since. Full description and code: `docs/No-Results-Algorithm.md`. The plan below is kept for reference.
 
 ```text
 1. Spelling fix already applied (Algorithm 1). If the fixed query finds results → show

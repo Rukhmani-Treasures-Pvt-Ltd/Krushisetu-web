@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpDown, ChevronDown, Clock, Grid3x3, IndianRupee, List, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
-import { useSearchParams } from 'react-router'
+import { ArrowUpDown, ChevronDown, Clock, Grid3x3, IndianRupee, List, Search, SearchX, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router'
 import CropCard from '../components/CropCard.jsx'
 import Reveal from '../components/Reveal.jsx'
+import SuggestInput from '../components/SuggestInput.jsx'
 import { categories } from '../data/categories.js'
+import { useAccount } from '../lib/account.js'
 import { useCategoryCounts } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { useListingSearch } from '../lib/listingSearch.js'
+import { rememberReturnTo } from '../lib/returnTo.js'
 
 // The server sorts (prices compared per quintal); boosted listings stay on top.
 // best: score out of 100 from match, nearness to the buyer, freshness, quality and popularity.
@@ -24,9 +27,49 @@ const views = [
   { id: 'list', label: 'listView', icon: List },
 ]
 
+// Algorithm 8: shown when no listing matches every word. Says what is shown instead (listings with
+// some of the words, or others in the same category) and offers a requirement filled in from the search.
+function NothingFound({ t, search, typed, account }) {
+  const text = t.nothing
+  const names = (search.relatedTo ?? []).map((key) => t.exploreCategories[key] ?? t.categories[key] ?? key).join(' / ')
+  const title = search.fallback === 'any' ? text.anyTitle(typed) : text.noneTitle(typed)
+  const detail = search.fallback === 'any' ? text.anyText : search.fallback === 'related' ? text.relatedText(names) : null
+  // Buyers post requirements; a guest signs in first and then comes back to the same draft.
+  const canPost = !account || account.role === 'buyer'
+  const draft = new URLSearchParams()
+  if (search.requirement?.category) draft.set('category', search.requirement.category)
+  if (search.requirement?.variety) draft.set('variety', search.requirement.variety)
+  const form = `/requirements/new?${draft}`
+
+  return (
+    <section aria-labelledby="nothing-found" className="mt-4 flex flex-wrap items-center gap-4 rounded-[28px] border-2 border-amber-200 bg-amber-50/60 p-5 sm:flex-nowrap">
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-amber-500 text-white">
+        <SearchX className="size-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1 basis-48">
+        <h3 id="nothing-found" className="font-semibold text-amber-800">
+          {title}
+        </h3>
+        {detail && <p className="text-sm text-amber-800/85">{detail}</p>}
+        {canPost && <p className="text-sm text-amber-800/85">{text.requirementText}</p>}
+      </div>
+      {canPost && (
+        <Link
+          to={form}
+          onClick={account ? undefined : () => rememberReturnTo(form)}
+          className="shrink-0 rounded-full bg-amber-500 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-amber-500/20 transition hover:-translate-y-0.5 hover:bg-amber-600"
+        >
+          {text.postRequirement}
+        </Link>
+      )}
+    </section>
+  )
+}
+
 function ExplorePage() {
   const t = useT()
   const text = t.explore
+  const account = useAccount()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState('grid')
   const [sortId, setSortId] = useState('best')
@@ -65,6 +108,22 @@ function ExplorePage() {
     )
   }
 
+  // Algorithm 7: a suggestion fills the box; a category suggestion becomes the category filter.
+  function pickSuggestion(suggestion) {
+    searchRef.current.value = suggestion.query
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (suggestion.query) next.set('q', suggestion.query)
+        else next.delete('q')
+        if (suggestion.category) next.set('category', suggestion.category)
+        return next
+      },
+      { replace: true, preventScrollReset: true },
+    )
+    searchRef.current.blur()
+  }
+
   return (
     <main>
       <h1 className="sr-only">{text.title}</h1>
@@ -77,11 +136,12 @@ function ExplorePage() {
               event.preventDefault()
               searchRef.current.blur()
             }}
-            className="flex h-12 items-center gap-2.5 rounded-full border-2 border-card-line px-3.5 focus-within:border-primary"
+            className="relative flex h-12 items-center gap-2.5 rounded-full border-2 border-card-line px-3.5 focus-within:border-primary"
           >
             <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
-            <input
-              ref={searchRef}
+            <SuggestInput
+              inputRef={searchRef}
+              onPick={pickSuggestion}
               type="search"
               aria-label={text.searchLabel}
               placeholder={text.searchPlaceholder}
@@ -185,6 +245,7 @@ function ExplorePage() {
           {status === 'ready' ? text.results(count) : status === 'error' ? text.loadError : text.loading}
         </p>
         {search?.correctedTo && <p className="mt-1 text-sm font-medium text-primary">{text.correctedTo(search.correctedTo)}</p>}
+        {search?.noExactMatch && <NothingFound t={t} search={search} typed={search.correctedTo ?? query} account={account} />}
 
         {status === 'error' ? (
           <button
@@ -224,7 +285,7 @@ function ExplorePage() {
           <p className="py-16 text-center text-muted">{text.empty}</p>
         ) : (
           <div className="py-16 text-center">
-            <p className="text-muted">{text.noMatch}</p>
+            {!search?.noExactMatch && <p className="text-muted">{text.noMatch}</p>}
             <button
               type="button"
               onClick={() => {

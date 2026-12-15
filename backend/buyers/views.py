@@ -16,7 +16,7 @@ from listings.models import Listing
 from listings.serializers import ListingSerializer
 from listings.views import with_details
 
-from . import interests
+from . import interests, recommend
 from .credits import NoCredits, change_credits, locked_user
 from .models import ContactUnlock, CreditEntry, SavedListing
 from .serializers import ContactSerializer
@@ -185,3 +185,23 @@ class InterestsView(APIView):
     def delete(self, request):
         interests.clear(request.user)
         return Response(self.payload(request.user))
+
+
+class RecommendationsView(APIView):
+    """Algorithm 6. GET ?limit= -> {results, basedOn: {items, categories}}.
+
+    results: listings for "Recommended for you", best first, each with `because`: 'item:onion',
+    'cat:vegetables' or 'popular'. basedOn is empty when nothing was learned (the row is then
+    "Popular near you")."""
+
+    permission_classes = [IsBuyer]
+
+    def get(self, request):
+        try:
+            limit = min(max(int(request.query_params.get('limit', settings.RECOMMEND_SIZE)), 1), 24)
+        except ValueError:
+            limit = settings.RECOMMEND_SIZE
+        picks = recommend.recommend(request.user, limit)
+        context = {'request': request}
+        results = [{**ListingSerializer(pick.listing, context=context).data, 'because': pick.because} for pick in picks]
+        return Response({'results': results, 'basedOn': recommend.based_on(picks)})

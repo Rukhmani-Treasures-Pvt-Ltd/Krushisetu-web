@@ -19,6 +19,7 @@ urlpatterns = [
     path('requirements/status/', views.RequirementStatusView.as_view(), name='requirement-status'),
     path('requirements/<int:pk>/', views.RequirementDetailView.as_view(), name='requirement'),
     path('unlocks/', views.UnlockListView.as_view(), name='unlocks'),
+    path('search-gaps/', views.SearchGapListView.as_view(), name='search-gaps'),
     path('credits/', views.CreditListView.as_view(), name='credits'),
     path('plans/', views.PlansView.as_view(), name='plans'),
     path('staff/', views.StaffListView.as_view(), name='staff'),

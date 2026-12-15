@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardList, CreditCard, Phone, Star } from 'lucide-react'
+import { ChevronRight, ClipboardList, CreditCard, Phone, Sparkles, Star } from 'lucide-react'
 import { Link } from 'react-router'
 import CropCard from '../../components/CropCard.jsx'
 import Reveal from '../../components/Reveal.jsx'
@@ -6,15 +6,19 @@ import { categories } from '../../data/categories.js'
 import { contactCredits } from '../../lib/buyer.js'
 import { useCategoryCounts, usePublicListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
+import { useRecommendations } from '../../lib/recommend.js'
 import { useSponsoredListings } from '../../lib/sponsored.js'
 
-function SectionTitle({ icon, title, t }) {
+function SectionTitle({ icon, title, subtitle, t }) {
   return (
     <div className="mb-5 flex items-center justify-between gap-4">
-      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
-        {icon}
-        {title}
-      </h2>
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
+          {icon}
+          {title}
+        </h2>
+        {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+      </div>
       <Link to="/explore" className="group flex shrink-0 items-center gap-1 text-sm font-medium text-foreground hover:text-primary">
         {t.common.viewAll}
         <ChevronRight className="size-4 transition group-hover:translate-x-0.5" aria-hidden="true" />
@@ -74,6 +78,12 @@ function BuyerHomePage({ account }) {
   const counts = useCategoryCounts()
   // Smart Boost: one per farmer, ordered for this buyer, turns change every hour (not just the newest four).
   const { cards: sponsored } = useSponsoredListings(4)
+  // Algorithm 6: the buyer's interests (or popular listings near them while nothing is learned).
+  const { cards: recommended, basedOn } = useRecommendations(account, 8)
+  const rec = t.interests.rec
+  const reasons = basedOn
+    ? [...basedOn.items.map((key) => t.interests.crops[key] ?? key), ...basedOn.categories.map((key) => t.exploreCategories[key] ?? key)].slice(0, 3)
+    : []
   const recent = [...cards].sort((a, b) => b.source.createdAt.localeCompare(a.source.createdAt)).slice(0, 8)
 
   return (
@@ -114,6 +124,24 @@ function BuyerHomePage({ account }) {
             ))}
           </div>
         </section>
+        )}
+
+        {recommended.length > 0 && (
+          <section aria-labelledby="recommended-title">
+            <SectionTitle
+              t={t}
+              title={<span id="recommended-title">{reasons.length > 0 ? rec.title : rec.popularTitle}</span>}
+              subtitle={reasons.length > 0 ? rec.because(reasons) : rec.popularText}
+              icon={<Sparkles className="size-5 text-primary" aria-hidden="true" />}
+            />
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {recommended.map((listing, i) => (
+                <Reveal key={listing.id} delay={(i % 4) * 70} className="h-full">
+                  <CropCard listing={listing} />
+                </Reveal>
+              ))}
+            </div>
+          </section>
         )}
 
         <section aria-label={t.buyer.home.recent}>

@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 from django.utils.html import format_html
 
-from .models import Listing, ListingPhoto
+from .models import Listing, ListingPhoto, SearchGap
 
 
 class PhotoInline(admin.TabularInline):
@@ -15,6 +15,18 @@ class PhotoInline(admin.TabularInline):
         if not photo.image:
             return '-'
         return format_html('<img src="{}" style="height:80px;border-radius:8px">', photo.image.url)
+
+
+@admin.register(SearchGap)
+class SearchGapAdmin(admin.ModelAdmin):
+    """Searches no active listing matched (Algorithm 8). Written by the search; read-only here."""
+
+    list_display = ['text', 'items', 'searches', 'first_searched_at', 'last_searched_at']
+    search_fields = ['text', 'items']
+    readonly_fields = list_display
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(Listing)

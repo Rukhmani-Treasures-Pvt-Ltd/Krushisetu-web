@@ -8,6 +8,7 @@ import DashboardPage from './pages/DashboardPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import ListingDetail from './pages/listings/ListingDetail.jsx'
 import ListingsList from './pages/listings/ListingsList.jsx'
+import SearchGapsList from './pages/listings/SearchGapsList.jsx'
 import PeopleList from './pages/people/PeopleList.jsx'
 import PersonDetail from './pages/people/PersonDetail.jsx'
 import ConnectionsList from './pages/connections/ConnectionsList.jsx'
@@ -76,6 +77,7 @@ export default function AdminApp() {
         ])}
         <Route path="listings" element={<ListingsList />} />
         <Route path="listings/:id" element={<ListingDetail />} />
+        <Route path="search-gaps" element={<SearchGapsList />} />
         <Route path="connections" element={<ConnectionsList />} />
         <Route path="transactions" element={<TransactionsList />} />
         <Route path="plans" element={<PlansList />} />

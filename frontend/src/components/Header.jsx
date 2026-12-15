@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bell, Check, ChevronDown, CreditCard, Globe, Heart, LogOut, MapPin, Package, Phone, Search, UserRound } from 'lucide-react'
-import { Form, Link, NavLink, useLocation } from 'react-router'
+import { Form, Link, NavLink, useLocation, useNavigate } from 'react-router'
 import logo from '../assets/logo.svg'
 import Avatar from './Avatar.jsx'
+import SuggestInput from './SuggestInput.jsx'
 import { signOut, useAccount } from '../lib/account.js'
 import { useT } from '../lib/i18n.js'
 import { chooseLanguageFirst, setLanguage, siteLanguages, useLanguage } from '../lib/language.js'
@@ -242,11 +243,20 @@ function Header() {
   const t = useT()
   const account = useAccount()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const progress = useRef(null)
   const closeMenu = () => setMenuOpen(false)
   const showSearch = Boolean(account) && account.role !== 'farmer' && !pathname.startsWith('/explore')
+
+  // Algorithm 7: picking a suggestion searches for it on Explore (a category opens that category).
+  function pickSuggestion(suggestion) {
+    const params = new URLSearchParams()
+    if (suggestion.query) params.set('q', suggestion.query)
+    if (suggestion.category) params.set('category', suggestion.category)
+    navigate(`/explore?${params}`)
+  }
 
   useEffect(() => {
     const onScroll = () => {
@@ -282,10 +292,11 @@ function Header() {
           <Form
             role="search"
             action="/explore"
-            className="mx-auto hidden h-11 w-full max-w-md items-center gap-2.5 rounded-full bg-[#f3f5f3] px-4 ring-primary/30 transition focus-within:bg-white focus-within:ring-2 lg:flex"
+            className="relative mx-auto hidden h-11 w-full max-w-md items-center gap-2.5 rounded-full bg-[#f3f5f3] px-4 ring-primary/30 transition focus-within:bg-white focus-within:ring-2 lg:flex"
           >
             <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
-            <input
+            <SuggestInput
+              onPick={pickSuggestion}
               type="search"
               name="q"
               aria-label={t.header.searchLabel}

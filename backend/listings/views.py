@@ -32,7 +32,7 @@ from accounts.throttles import IpScopedThrottle
 from accounts.views import error
 from buyers import interests
 
-from . import impressions
+from . import impressions, nothing_found, suggest
 from .models import BoostRun, Listing, ListingPhoto
 from core.photos import PhotoError, process_photo
 from .ranking import rank, score_listings
@@ -158,10 +158,17 @@ class ListingListCreateView(APIView):
         # Algorithm 1: local names (kanda = onion) and, only when nothing matches, spelling fixes.
         query = parse_query(params.get('q', ''))
         found = filter_listings(listings, query)
+        nothing, kind, related = False, None, []
         if not query.empty and not found.exists():
             fixed = parse_query(params.get('q', ''), current_speller())
             if fixed.corrected:
                 query, found = fixed, filter_listings(listings, fixed)
+            if not found.exists():
+                # Algorithm 8: nothing matches every word -> any word, then the same category.
+                nothing = True
+                found, kind, related = nothing_found.fallback(listings, query, category)
+                if params.get('page', '1') == '1':
+                    nothing_found.record_gap(request, query, Listing.objects.filter(status=Listing.Status.ACTIVE))
         listings = found
         if (not query.empty or category) and params.get('page', '1') == '1':
             # Algorithm 5: a buyer's search (first page only, so paging does not count again).
@@ -169,7 +176,9 @@ class ListingListCreateView(APIView):
         if params.get('sort') == 'best':
             # Algorithm 2: score out of 100 (match, nearness to the viewer, freshness, quality, popularity),
             # plus Smart Boost bonus points for boosted listings (at most 3 per 12 results, marked sponsored).
-            listings = rank(listings, query, request.user if request.user.is_authenticated else None)
+            # Related listings (Algorithm 8) are ranked as browsing: they do not contain the words.
+            ranking_query = parse_query('') if kind == 'related' else query
+            listings = rank(listings, ranking_query, request.user if request.user.is_authenticated else None)
         else:
             # The buyer chose this order, so a boost does not change it.
             sort = {
@@ -188,6 +197,12 @@ class ListingListCreateView(APIView):
         if not query.empty:
             # correctedTo: the words actually searched when a typo was fixed ("tamato" -> "tomato").
             response.data['search'] = {'correctedTo': query.text if query.corrected else None, 'items': sorted(query.items)}
+            if nothing:
+                # Algorithm 8: what is shown instead (any | related | None) and the requirement to suggest.
+                response.data['search'].update(
+                    noExactMatch=True, fallback=kind, relatedTo=related,
+                    requirement=nothing_found.requirement_draft(query, params.get('q', '')),
+                )
         return response
 
     def post(self, request):
@@ -397,6 +412,23 @@ class BoostView(APIView):
             listing.boost_plan = plan
             listing.save(update_fields=['boosted_until', 'boost_plan'])
         return Response(serialize(reload(listing), request))
+
+
+class SuggestView(APIView):
+    """GET ?q= -> {suggestions: [{kind, key, text, count, query, category?}]}: Algorithm 7, words to finish
+    what the buyer is typing (crops in any language, categories, places, variety words), from an
+    in-memory trie. A signed-in buyer's crops and categories (Algorithm 5) come first."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [IpScopedThrottle]
+    throttle_scope = 'listing_suggest'
+
+    def get(self, request):
+        typed = request.query_params.get('q', '')[:60]
+        liked = None
+        if interests.learns_from(request.user):
+            liked = interests.top_interests(request.user, items=10, categories=5)
+        return Response({'suggestions': suggest.suggest(typed, liked)})
 
 
 class SponsoredListingsView(APIView):

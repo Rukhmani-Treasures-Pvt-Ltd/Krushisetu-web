@@ -163,3 +163,21 @@ class BoostRun(models.Model):
 
     def __str__(self):
         return f'{self.plan} boost of listing {self.listing_id} from {self.started_at:%Y-%m-%d %H:%M}'
+
+
+class SearchGap(models.Model):
+    """A search that no active listing matched (Algorithm 8, listings/nothing_found.py): crops buyers
+    want that nobody is selling. One row per search text, counted again each time (the same viewer
+    once per 10 minutes). Shown in the admin panel as "Searched, not listed"."""
+
+    text = models.CharField(max_length=100, unique=True, help_text='The words searched, after spelling fixes.')
+    items = models.CharField(max_length=120, blank=True, help_text='Crops recognised in it, comma-separated.')
+    searches = models.PositiveIntegerField(default=1)
+    first_searched_at = models.DateTimeField()
+    last_searched_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ['-last_searched_at']
+
+    def __str__(self):
+        return f'{self.text} ({self.searches})'

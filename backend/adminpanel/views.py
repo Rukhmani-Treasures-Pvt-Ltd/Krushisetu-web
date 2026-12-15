@@ -4,6 +4,7 @@ Every staff member can see everything and moderate listings. Blocking users, cha
 credits and managing staff accounts need a Super Admin (is_superuser). Each change is written
 to the activity log (models.Activity).
 """
+from collections import Counter
 from datetime import timedelta
 
 from django.conf import settings
@@ -23,7 +24,8 @@ from accounts.views import IsStaffMember, error
 from buyers.credits import NoCredits, change_credits
 from buyers.models import ContactUnlock, CreditEntry
 from buyers.views import pack_list
-from listings.models import Listing
+from listings.models import Listing, SearchGap
+from listings.search import item_key
 from listings.views import with_details
 from requirements.models import Offer, Requirement
 
@@ -34,6 +36,7 @@ from .serializers import (
     AdminListingSerializer,
     AdminOfferSerializer,
     AdminRequirementSerializer,
+    AdminSearchGapSerializer,
     AdminUnlockSerializer,
     AdminUserSerializer,
     CreditChangeSerializer,
@@ -479,6 +482,23 @@ class UnlockListView(APIView):
             if request.query_params.get(key, '').isdigit():
                 rows = rows.filter(**{f'{key}_id': request.query_params[key]})
         return paged(self, request, rows, AdminUnlockSerializer)
+
+
+class SearchGapListView(APIView):
+    """GET: searches no active listing matched (Algorithm 8, "Searched, not listed"), last searched first.
+    Each row has how many listings of its crops are active now, so staff see which gaps have closed."""
+
+    permission_classes = [IsStaffMember]
+
+    def get(self, request):
+        crop_counts = Counter(
+            item_key(category, variety)
+            for category, variety in Listing.objects.filter(status=Listing.Status.ACTIVE).values_list('category', 'variety').iterator()
+        )
+        paginator = AdminPagination()
+        page = paginator.paginate_queryset(SearchGap.objects.all(), request, view=self)
+        context = {'request': request, 'crop_counts': crop_counts}
+        return paginator.get_paginated_response(AdminSearchGapSerializer(page, many=True, context=context).data)
 
 
 class CreditListView(APIView):

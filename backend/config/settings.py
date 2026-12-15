@@ -174,6 +174,7 @@ REST_FRAMEWORK = {
         'admin_login': '10/minute',
         'listing_create': '30/day',   # per farmer
         'listing_view': '300/hour',   # per IP
+        'listing_suggest': '1200/hour',  # per IP: search suggestions while typing (Algorithm 7)
         'contact_unlock': '60/hour',  # per buyer
         'requirement_post': '30/day',  # per buyer
     },
@@ -257,6 +258,12 @@ INTEREST_POINTS = {'search': 1, 'open': 2, 'save': 4, 'unlock': 6, 'requirement'
 INTEREST_SEARCH_REPEAT_MINUTES = 10  # the same search counts once in this time
 INTEREST_MAX_KEYS = 50          # keep only the strongest interests per buyer
 INTEREST_MINIMUM = 0.25         # weaker interests are ignored: one search's crop (1) shows for ~28 days, its category (0.5) for ~14
+
+# Algorithm 6: "Recommended for you" (buyers/recommend.py, docs/Recommendation-Algorithm.md).
+RECOMMEND_SIZE = 8              # cards in the row
+RECOMMEND_PER_FARMER = 2        # at most this many cards from one farmer
+RECOMMEND_PER_ITEM = 3          # at most this many cards of one crop
+RECOMMEND_INTEREST_WEIGHT = 0.6 # rec = 0.6 x interest + 0.4 x Algorithm 2 score
 # Room for 5 phone photos in one upload (Django's default limit is 2.5 MB of form fields).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 

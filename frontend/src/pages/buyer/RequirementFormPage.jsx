@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, LoaderCircle } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import PlaceSelect from '../../components/PlaceSelect.jsx'
 import { BackLink, LoadState } from '../../components/RequirementParts.jsx'
 import { sellCategories, units } from '../../data/sellOptions.js'
@@ -16,10 +16,12 @@ const label = 'mb-1.5 block text-sm font-medium text-foreground'
 // Digits and one decimal point.
 const numberText = (value) => value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')
 
-function draftFrom(requirement, account) {
+function draftFrom(requirement, account, start = {}) {
   if (!requirement)
     return {
-      category: '', variety: '', quantity: '', unit: 'quintal', price: '', neededBy: dayText(7),
+      category: sellCategories.some(({ id }) => id === start.category) ? start.category : '',
+      variety: (start.variety ?? '').slice(0, 60),
+      quantity: '', unit: 'quintal', price: '', neededBy: dayText(7),
       state: account.state ?? '', district: account.district ?? '', note: '',
     }
   return {
@@ -47,7 +49,9 @@ function RequirementForm({ account, original }) {
   const t = useT()
   const text = t.req.form
   const navigate = useNavigate()
-  const [draft, setDraft] = useState(() => draftFrom(original, account))
+  // A search that found nothing (Algorithm 8) links here with ?category=&variety= to start the form.
+  const [params] = useSearchParams()
+  const [draft, setDraft] = useState(() => draftFrom(original, account, { category: params.get('category'), variety: params.get('variety') }))
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(null)
   const set = (key) => (event) => setDraft((d) => ({ ...d, [key]: event.target.value }))
