@@ -185,12 +185,17 @@ export async function boostListing(id, planId) {
 }
 
 // Counts one view per listing per page load. The server ignores the owner and repeat visits.
+// from = 'sponsored' when opened from a sponsored card (counted as a click on the boost).
 const viewed = new Set()
-export function countView(listing) {
+export function countView(listing, from) {
   if (!listing || viewed.has(listing.id)) return
   viewed.add(listing.id)
-  api(`/listings/${listing.id}/view/`, { method: 'POST' }).catch(() => {})
+  const body = from === 'sponsored' ? { from } : undefined
+  api(`/listings/${listing.id}/view/`, { method: 'POST', body }).catch(() => {})
 }
+
+// Algorithm 4: the farmer's boost report ({ current, history, tips }). Throws ApiError.
+export const fetchBoostReport = (id) => api(`/listings/${id}/boost-report/`)
 
 // Smart Boost preview for the farmer's listing: place without/with a boost, bonus factors, tips. Throws ApiError.
 export const fetchBoostPreview = (id) => api(`/listings/${id}/boost-preview/`)

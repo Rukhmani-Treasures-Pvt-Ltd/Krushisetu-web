@@ -1,7 +1,9 @@
 // Text for the Boost Plans page and boosted-listing badges.
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
-const counted = (views, unlocks) => `${plural(views, 'view', 'views')} · ${plural(unlocks, 'number', 'numbers')} unlocked`
+// Boost report lines (Algorithm 4). r = { shown, opened, clickRate, averagePlace, unlocks, views }.
+const rate = (r) => (r.clickRate == null ? '' : ` (${r.clickRate}%)`)
+const shownEn = (r) => `Shown ${plural(r.shown, 'time', 'times')} · opened ${r.opened}${rate(r)}`
 
 const en = {
   heading: 'Boost Your Listing',
@@ -52,9 +54,23 @@ const en = {
   },
   endsSoon: (time) => `Boost ends at ${time}`,
   extend: 'Extend',
-  during: (views, unlocks) => `This boost: ${counted(views, unlocks)}`,
+  during: (r) => `This boost: ${shownEn(r)}`,
   ended: (time) => `Boost ended ${time}`,
-  report: (views, unlocks) => counted(views, unlocks),
+  report: (r) => shownEn(r),
+  places: (r) => `${r.averagePlace == null ? '' : `Average place ${r.averagePlace} · `}${plural(r.unlocks, 'number', 'numbers')} unlocked`,
+  lowClicks: (percent) => `Few buyers open it (${percent}%). Better photos or a fairer price help.`,
+  fullReport: 'Full report',
+  reportDialog: {
+    title: 'Boost report',
+    intro: 'Shown: times buyers saw it with the boost (Best match pages and Sponsored rows). Opened: taps on the sponsored card.',
+    running: 'Running now',
+    past: 'Past boosts',
+    empty: 'This listing has not been boosted yet.',
+    loading: 'Loading the report…',
+    error: 'Could not load the report.',
+    plan: (name, hours) => `${name} · ${hours} hours paid`,
+    views: (n) => `${plural(n, 'view', 'views')} in all during the boost`,
+  },
   boostAgain: 'Boost again',
   endsSoonBanner: (title, time) => `Your ${title} boost ends at ${time}. Extend it to keep the bonus.`,
 }
@@ -108,9 +124,23 @@ const hi = {
   },
   endsSoon: (time) => `बूस्ट ${time} पर खत्म होगा`,
   extend: 'बढ़ाएं',
-  during: (views, unlocks) => `इस बूस्ट में: ${views} व्यू · ${unlocks} नंबर अनलॉक`,
+  during: (r) => `इस बूस्ट में: ${r.shown} बार दिखा · ${r.opened} ने खोला${rate(r)}`,
   ended: (time) => `बूस्ट खत्म हुआ ${time}`,
-  report: (views, unlocks) => `${views} व्यू · ${unlocks} नंबर अनलॉक`,
+  report: (r) => `${r.shown} बार दिखा · ${r.opened} ने खोला${rate(r)}`,
+  places: (r) => `${r.averagePlace == null ? '' : `औसत स्थान ${r.averagePlace} · `}${r.unlocks} नंबर अनलॉक`,
+  lowClicks: (percent) => `कम खरीदार इसे खोल रहे हैं (${percent}%)। बेहतर फ़ोटो या सही दाम से मदद मिलेगी।`,
+  fullReport: 'पूरी रिपोर्ट',
+  reportDialog: {
+    title: 'बूस्ट रिपोर्ट',
+    intro: 'दिखा: खरीदारों ने इसे बूस्ट के साथ कितनी बार देखा (सबसे सही नतीजे और प्रायोजित पंक्ति)। खोला: प्रायोजित कार्ड पर टैप।',
+    running: 'अभी चल रहा है',
+    past: 'पिछले बूस्ट',
+    empty: 'इस लिस्टिंग को अभी तक बूस्ट नहीं किया गया है।',
+    loading: 'रिपोर्ट लोड हो रही है…',
+    error: 'रिपोर्ट लोड नहीं हो सकी।',
+    plan: (name, hours) => `${name} · ${hours} घंटे का भुगतान`,
+    views: (n) => `बूस्ट के दौरान कुल ${n} व्यू`,
+  },
   boostAgain: 'फिर से बूस्ट करें',
   endsSoonBanner: (title, time) => `आपकी ${title} का बूस्ट ${time} पर खत्म होगा। बोनस बनाए रखने के लिए इसे बढ़ाएं।`,
 }
@@ -164,9 +194,23 @@ const mr = {
   },
   endsSoon: (time) => `बूस्ट ${time} ला संपेल`,
   extend: 'वाढवा',
-  during: (views, unlocks) => `या बूस्टमध्ये: ${views} व्ह्यूज · ${unlocks} नंबर अनलॉक`,
+  during: (r) => `या बूस्टमध्ये: ${r.shown} वेळा दिसले · ${r.opened} जणांनी उघडले${rate(r)}`,
   ended: (time) => `बूस्ट संपला ${time}`,
-  report: (views, unlocks) => `${views} व्ह्यूज · ${unlocks} नंबर अनलॉक`,
+  report: (r) => `${r.shown} वेळा दिसले · ${r.opened} जणांनी उघडले${rate(r)}`,
+  places: (r) => `${r.averagePlace == null ? '' : `सरासरी स्थान ${r.averagePlace} · `}${r.unlocks} नंबर अनलॉक`,
+  lowClicks: (percent) => `कमी खरेदीदार हे उघडतात (${percent}%). चांगले फोटो किंवा योग्य किंमत मदत करेल.`,
+  fullReport: 'पूर्ण अहवाल',
+  reportDialog: {
+    title: 'बूस्ट अहवाल',
+    intro: 'दिसले: खरेदीदारांनी हे बूस्टसह किती वेळा पाहिले (सर्वोत्तम जुळणारे निकाल आणि प्रायोजित ओळ). उघडले: प्रायोजित कार्डवर टॅप.',
+    running: 'आता चालू आहे',
+    past: 'मागील बूस्ट',
+    empty: 'ही लिस्टिंग अजून बूस्ट केलेली नाही.',
+    loading: 'अहवाल लोड होत आहे…',
+    error: 'अहवाल लोड होऊ शकला नाही.',
+    plan: (name, hours) => `${name} · ${hours} तासांचे पैसे`,
+    views: (n) => `बूस्टदरम्यान एकूण ${n} व्ह्यूज`,
+  },
   boostAgain: 'पुन्हा बूस्ट करा',
   endsSoonBanner: (title, time) => `तुमच्या ${title} चा बूस्ट ${time} ला संपेल. बोनस कायम ठेवण्यासाठी तो वाढवा.`,
 }

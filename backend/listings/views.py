@@ -3,7 +3,8 @@
 Public:  browse active listings (search, sort by best match / newest / price), open one, count a view,
          Sponsored rows (boosted listings, turns rotate every hour).
 Farmers: create (multipart: fields + photos), edit, delete, list their own, price hint, test-mode boost,
-         boost preview (where the listing would show with and without a boost).
+         boost preview (where the listing would show with and without a boost), boost report
+         (Algorithm 4: how often each boost was shown and opened).
 Errors the app shows come back as {"code": "...", "detail": "..."} like the accounts API.
 """
 import json
@@ -30,7 +31,8 @@ from accounts.models import User
 from accounts.throttles import IpScopedThrottle
 from accounts.views import error
 
-from .models import Listing, ListingPhoto
+from . import impressions
+from .models import BoostRun, Listing, ListingPhoto
 from core.photos import PhotoError, process_photo
 from .ranking import rank, score_listings
 from .search import current_speller, filter_listings, item_key, parse_query
@@ -174,6 +176,10 @@ class ListingListCreateView(APIView):
 
         paginator = ListingPagination()
         page = paginator.paginate_queryset(listings, request, view=self)
+        if params.get('sort') == 'best' and page:
+            # Algorithm 4: each listing the boost placed on this page counts as shown, at its place.
+            first = paginator.page.start_index()
+            impressions.count_shown(request, [(item, first + i) for i, item in enumerate(page) if getattr(item, 'sponsored', False)])
         response = paginator.get_paginated_response(ListingSerializer(page, many=True, context={'request': request}).data)
         if not query.empty:
             # correctedTo: the words actually searched when a typo was fixed ("tamato" -> "tomato").
@@ -233,9 +239,12 @@ class ListingDetailView(APIView):
 
     def delete(self, request, pk):
         listing = owned_listing(request, pk)
-        listing.status = Listing.Status.DELETED
-        listing.boosted_until = None
-        listing.save(update_fields=['status', 'boosted_until'])
+        now = timezone.now()
+        with transaction.atomic():
+            listing.status = Listing.Status.DELETED
+            listing.boosted_until = None
+            listing.save(update_fields=['status', 'boosted_until'])
+            BoostRun.objects.filter(listing=listing, ends_at__gt=now).update(ends_at=now)  # the boost history ends here
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -245,8 +254,14 @@ class MyListingsView(APIView):
     permission_classes = [IsFarmer]
 
     def get(self, request):
-        listings = with_details(Listing.objects.filter(owner=request.user).exclude(status=Listing.Status.DELETED))[:200]
-        return Response(ListingSerializer(listings, many=True, context={'request': request}).data)
+        listings = list(
+            with_details(Listing.objects.filter(owner=request.user).exclude(status=Listing.Status.DELETED))
+            .prefetch_related(Prefetch('boost_runs', queryset=BoostRun.objects.order_by('-started_at', '-id')))[:200]
+        )
+        # Counts still waiting in Redis for each listing's latest run, read in one round trip.
+        latest = [runs[0].id for runs in (list(listing.boost_runs.all()) for listing in listings) if runs]
+        context = {'request': request, 'pending': impressions.pending(latest)}
+        return Response(ListingSerializer(listings, many=True, context=context).data)
 
 
 class ListingBuyersView(APIView):
@@ -279,10 +294,14 @@ class ListingViewView(APIView):
         if listing.owner_id != getattr(user, 'id', None):
             who = f'user:{user.id}' if user else f'ip:{IpScopedThrottle().get_ident(request)}'
             if cache.add(f'listing-view:{listing.pk}:{who}', 1, VIEW_REPEAT_SECONDS):
-                changes = {'views': F('views') + 1}
+                Listing.objects.filter(pk=listing.pk).update(views=F('views') + 1)
                 if listing.is_boosted:
-                    changes['boost_views'] = F('boost_views') + 1  # for the farmer's boost report
-                Listing.objects.filter(pk=listing.pk).update(**changes)
+                    # Algorithm 4: views during the boost, and opens from a sponsored card (the click rate).
+                    changes = {'views': F('views') + 1}
+                    if request.data.get('from') == 'sponsored':
+                        changes['opened'] = F('opened') + 1
+                    now = timezone.now()
+                    BoostRun.objects.filter(listing=listing, started_at__lte=now, ends_at__gt=now).update(**changes)
                 counted = True
         listing.refresh_from_db(fields=['views'])
         return Response({'views': listing.views, 'counted': counted})
@@ -360,14 +379,18 @@ class BoostView(APIView):
         others = Listing.objects.filter(owner=request.user, status=Listing.Status.ACTIVE, boosted_until__gt=now).exclude(pk=listing.pk)
         if any(item_key(other.category, other.variety) == crop for other in others):
             return error('boost_same_crop', 'You already have a boosted listing of this crop. Boost one listing per crop at a time.')
-        listing.boosted_until = until
-        listing.boost_plan = plan
-        fields = ['boosted_until', 'boost_plan']
-        if not running:  # a new boost: its report starts from zero
-            listing.boost_started_at = now
-            listing.boost_views = 0
-            fields += ['boost_started_at', 'boost_views']
-        listing.save(update_fields=fields)
+        hours = settings.BOOST_PLANS[plan]
+        with transaction.atomic():
+            # Extending keeps the same run (one report for the whole continuous boost); otherwise a new run.
+            run = BoostRun.objects.select_for_update().filter(listing=listing, ends_at__gt=now).first() if running else None
+            if run:
+                run.ends_at, run.plan, run.hours_paid = until, plan, run.hours_paid + hours
+                run.save(update_fields=['ends_at', 'plan', 'hours_paid'])
+            else:
+                BoostRun.objects.create(listing=listing, plan=plan, hours_paid=hours, started_at=now, ends_at=until)
+            listing.boosted_until = until
+            listing.boost_plan = plan
+            listing.save(update_fields=['boosted_until', 'boost_plan'])
         return Response(serialize(reload(listing), request))
 
 
@@ -404,6 +427,7 @@ class SponsoredListingsView(APIView):
             ordered = ordered[turn:] + ordered[:turn]
         for listing in ordered:
             listing.sponsored = True
+        impressions.count_shown(request, [(listing, None) for listing in ordered[:limit]])  # Algorithm 4 (no place in a row)
         rotates_at = datetime.fromtimestamp((hour + 1) * 3600, tz=timezone.get_current_timezone())
         return Response({
             'results': ListingSerializer(ordered[:limit], many=True, context={'request': request}).data,
@@ -463,4 +487,32 @@ class BoostPreviewView(APIView):
                 'percentAbove': above,
             },
             'tips': tips,
+        })
+
+
+class BoostReportView(APIView):
+    """GET -> Algorithm 4 report for your listing: the running boost (if any) and up to 10 past boosts, each with
+    times shown, opened (click rate), average place on Best match pages, views and numbers unlocked, plus tips."""
+
+    permission_classes = [IsFarmer]
+
+    def get(self, request, pk):
+        from buyers.models import ContactUnlock  # buyers imports listings, so import here
+
+        listing = owned_listing(request, pk)
+        runs = list(listing.boost_runs.order_by('-started_at', '-id')[:10])
+        waiting = impressions.pending([run.id for run in runs])
+        unlock_times = list(ContactUnlock.objects.filter(listing=listing).values_list('created_at', flat=True))
+        now = timezone.now()
+        items = []
+        for run in runs:
+            unlocks = sum(1 for at in unlock_times if run.started_at <= at <= run.ends_at)
+            data = impressions.report(run, unlocks, waiting.get(run.id))
+            data['running'] = run.started_at <= now < run.ends_at
+            items.append(data)
+        current = items[0] if items and items[0]['running'] else None
+        return Response({
+            'current': current,
+            'history': [item for item in items if item is not current],
+            'tips': impressions.tips(items[0]) if items else [],
         })

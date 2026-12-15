@@ -84,10 +84,8 @@ class Listing(models.Model):
     reject_reason = models.CharField(max_length=200, blank=True)
     views = models.PositiveIntegerField(default=0)
     boost_plan = models.CharField(max_length=20, blank=True)
+    # Ranking reads only this (fast); each boost's history and counts are in BoostRun.
     boosted_until = models.DateTimeField(null=True, blank=True)
-    # When the current (or last) boost started, and how many views it got (for the farmer's boost report).
-    boost_started_at = models.DateTimeField(null=True, blank=True)
-    boost_views = models.PositiveIntegerField(default=0)
 
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -135,3 +133,33 @@ class ListingPhoto(models.Model):
 
     def __str__(self):
         return f'Photo {self.position + 1} of listing {self.listing_id}'
+
+
+class BoostRun(models.Model):
+    """One continuous boost of a listing (Algorithm 4, docs/Smart-Boost-Algorithm.md section 20).
+
+    Buying a plan while a boost runs extends the same run; buying after it ended starts a new run.
+    `shown` and the place totals arrive in batches from Redis (listings/impressions.py); add
+    impressions.pending() to them for live numbers.
+    """
+
+    listing = models.ForeignKey(Listing, on_delete=models.CASCADE, related_name='boost_runs')
+    plan = models.CharField(max_length=20, help_text='The last plan bought for this run.')
+    hours_paid = models.PositiveIntegerField(default=0)
+    started_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    # Times a buyer was shown it with its bonus (Best match page or Sponsored row); same buyer once per 30 minutes.
+    shown = models.PositiveIntegerField(default=0)
+    # Sum and count of its places on Best match pages, for the average place (Sponsored rows have no place).
+    place_total = models.PositiveIntegerField(default=0)
+    place_count = models.PositiveIntegerField(default=0)
+    # Times it was opened from a sponsored card, and opened at all, while the boost ran.
+    opened = models.PositiveIntegerField(default=0)
+    views = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['-started_at', '-id']
+        indexes = [models.Index(fields=['listing', '-started_at'], name='boostrun_listing_start'), models.Index(fields=['ends_at'], name='boostrun_ends')]
+
+    def __str__(self):
+        return f'{self.plan} boost of listing {self.listing_id} from {self.started_at:%Y-%m-%d %H:%M}'

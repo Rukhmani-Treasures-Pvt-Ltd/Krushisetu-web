@@ -16,8 +16,9 @@ function CropCard({ listing, sponsored = false, row = false }) {
   const account = useAccount()
   const navigate = useNavigate()
   const open = useListingLink()
-  // Signed-out visitors get the login pop-up from the same link.
-  const openLink = open(listing.id)
+  // Signed-out visitors get the login pop-up from the same link. Clicks on sponsored cards are
+  // marked, so the farmer's boost report can show how many buyers opened it (click rate).
+  const openLink = open(listing.id, { from: sponsored || listing.sponsored ? 'sponsored' : undefined })
   const saved = useSaved(account).ids.has(listing.id)
   const contact = findContact(useContacts(account).contacts, listing)
   const tilt = useTilt(5)
@@ -35,7 +36,7 @@ function CropCard({ listing, sponsored = false, row = false }) {
       ref={row ? undefined : tilt}
       className={`group relative h-full overflow-hidden rounded-[32px] border border-card-line bg-white shadow-sm hover:shadow-xl hover:shadow-black/10 ${row ? 'transition duration-300 hover:-translate-y-1 sm:flex' : 'tilt'}`}
     >
-      <Link {...open(listing.id)} aria-label={t.buyer.dialog.open(name)} className="absolute inset-0 z-[1] rounded-[32px]" />
+      <Link {...openLink} aria-label={t.buyer.dialog.open(name)} className="absolute inset-0 z-[1] rounded-[32px]" />
       <div className={`relative aspect-4/3 overflow-hidden bg-primary-soft ${row ? 'sm:aspect-auto sm:w-64 sm:shrink-0' : ''}`}>
         {image ? (
           <img src={image} alt={name} loading="lazy" className="absolute inset-0 size-full object-cover transition duration-700 ease-out group-hover:scale-105" />
@@ -158,11 +159,11 @@ function CropCard({ listing, sponsored = false, row = false }) {
             ) : (
               <>
                 {/* Not unlocked yet: both open the listing, where the number can be unlocked. */}
-                <Link {...open(listing.id)} aria-label={t.card.callLabel(sellerName)} className={`${contactButton} bg-primary`}>
+                <Link {...openLink} aria-label={t.card.callLabel(sellerName)} className={`${contactButton} bg-primary`}>
                   <Phone className="size-4" aria-hidden="true" />
                   {t.card.call}
                 </Link>
-                <Link {...open(listing.id)} aria-label={t.card.whatsappLabel(sellerName)} className={`${contactButton} bg-whatsapp`}>
+                <Link {...openLink} aria-label={t.card.whatsappLabel(sellerName)} className={`${contactButton} bg-whatsapp`}>
                   <MessageCircle className="size-4" aria-hidden="true" />
                   {t.card.whatsapp}
                 </Link>

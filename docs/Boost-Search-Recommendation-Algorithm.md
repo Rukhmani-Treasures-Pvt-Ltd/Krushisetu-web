@@ -1,6 +1,6 @@
 # KrushiSetu — Boost, Search & Recommendation Algorithm
 
-**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3). **Algorithm 3 was replaced by Smart Boost**, stage 1 built (see section 6 and `Smart-Boost-Algorithm.md`); the others are proposals.
+**Status:** design document. **Algorithms 1 and 2 are built** (see sections 4.4 and 5.3). **Algorithm 3 was replaced by Smart Boost**, stage 1 built (see section 6 and `Smart-Boost-Algorithm.md`). **Algorithm 4 is built** (section 7). The others are proposals.
 **Covers:** how listings are ranked, how paid boosts are shown fairly, how search understands
 local names and spelling mistakes, and how buyers get "Recommended for you".
 **Stack:** Django 6 + DRF + PostgreSQL + Redis (backend), React 19 (frontend).
@@ -583,6 +583,8 @@ Next refresh: A has been shown more, so B may come first — every payer gets tu
 ---
 
 ## 7. Algorithm 4 — Counting impressions and clicks
+
+> **Built** (counted on the server). Each boost is a `BoostRun` row; impressions are Redis `INCR` counters (the same viewer once per 30 minutes), flushed by `manage.py flush_boost_counts`, and reports add the counts still in Redis so they are always live. Opens from sponsored cards give the click rate; the report also has the average place and unlocks. Full description and code: `docs/Smart-Boost-Algorithm.md`, section 20. The plan below is kept for reference.
 
 ```text
 On every listing page response:   for each sponsored card on THIS page → Redis INCR boost:shown:<id>

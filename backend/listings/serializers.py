@@ -1,10 +1,12 @@
 from decimal import Decimal
 
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.serializers import TrimmedChar
 
+from . import impressions
 from .models import Listing
 
 
@@ -38,27 +40,40 @@ class ListingSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         return request is not None and request.user.id == listing.owner_id
 
-    def _boost_report(self, listing, end):
-        """Views and number unlocks while the boost ran (owner only)."""
+    def _latest_run(self, listing):
+        """The listing's newest BoostRun (prefetched on My listings), or None."""
+        if 'boost_runs' in getattr(listing, '_prefetched_objects_cache', {}):
+            runs = list(listing.boost_runs.all())
+            return runs[0] if runs else None
+        return listing.boost_runs.order_by('-started_at', '-id').first()
+
+    def _boost_report(self, listing, run):
+        """Algorithm 4 numbers for one boost (owner only): shown, opened, click rate, average place, views, unlocks."""
         from buyers.models import ContactUnlock
 
-        start = listing.boost_started_at
-        unlocks = ContactUnlock.objects.filter(listing=listing, created_at__gte=start, created_at__lte=end).count() if start else 0
-        return {'startedAt': start, 'views': listing.boost_views, 'unlocks': unlocks}
+        unlocks = ContactUnlock.objects.filter(listing=listing, created_at__gte=run.started_at, created_at__lte=run.ends_at).count()
+        data = impressions.report(run, unlocks, self.context.get('pending', {}).get(run.id))
+        data['tips'] = impressions.tips(data)
+        return data
 
     def get_boost(self, listing):
         if not listing.is_boosted:
             return None
         data = {'plan': listing.boost_plan, 'until': listing.boosted_until}
         if self._is_owner(listing):
-            data.update(self._boost_report(listing, listing.boosted_until))
+            run = self._latest_run(listing)
+            if run and run.ends_at > timezone.now():
+                data.update(self._boost_report(listing, run))
         return data
 
     def get_lastBoost(self, listing):
         """The boost that has ended (owner only), for the "Boost ended" note and Boost again."""
-        if listing.is_boosted or not listing.boosted_until or not listing.boost_started_at or not self._is_owner(listing):
+        if listing.is_boosted or not self._is_owner(listing):
             return None
-        return {'plan': listing.boost_plan, 'endedAt': listing.boosted_until, **self._boost_report(listing, listing.boosted_until)}
+        run = self._latest_run(listing)
+        if run is None or run.ends_at > timezone.now():
+            return None
+        return {'endedAt': run.ends_at, **self._boost_report(listing, run)}
 
     def get_sponsored(self, listing):
         """True when a Smart Boost bonus placed this listing (best match / Sponsored rows): show the tag."""

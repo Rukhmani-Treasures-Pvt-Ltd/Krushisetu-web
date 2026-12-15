@@ -37,7 +37,7 @@ export function ListingDialogHost() {
   }
 
   if (!account) return <LoginPrompt key={id} onClose={close} />
-  return <ListingDialog key={id} listing={listing} onClose={close} />
+  return <ListingDialog key={id} listing={listing} from={location.state?.from} onClose={close} />
 }
 
 // Shown to signed-out visitors instead of the crop details, and on the landing page (welcome).
@@ -218,7 +218,7 @@ function Gallery({ t, photos, title }) {
   )
 }
 
-function ListingDialog({ listing, onClose }) {
+function ListingDialog({ listing, from, onClose }) {
   const t = useT()
   const modal = useModal(onClose)
   const text = t.buyer.dialog
@@ -229,7 +229,8 @@ function ListingDialog({ listing, onClose }) {
   const deliveryLabel = t.delivery[source.delivery]?.label
 
   // Count one view when the pop-up opens (the server ignores the owner and repeat visits).
-  useEffect(() => countView(source), [source])
+  // from = 'sponsored' when it was opened from a sponsored card (the boost's click rate).
+  useEffect(() => countView(source, from), [source, from])
 
   const facts = [
     { icon: Package, label: text.available, value: `${listing.quantity.toLocaleString('en-IN')} ${unit}` },

@@ -19,7 +19,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.models import User
 from buyers.models import ContactUnlock
 from listings import boost
-from listings.models import Listing, ListingPhoto
+from listings.models import BoostRun, Listing, ListingPhoto
 from listings.search import reset_speller
 
 MEDIA = tempfile.mkdtemp(prefix='krushisetu-test-boost-')
@@ -117,8 +117,10 @@ class SmartBoostApiTests(TestCase):
                   'created_at': timezone.now() - timedelta(days=days_old), **changes}
         if boosted:
             values['boosted_until'] = timezone.now() + timedelta(hours=10)
-            values['boost_started_at'] = timezone.now() - timedelta(hours=1)
         listing = Listing.objects.create(**values)
+        if boosted:
+            BoostRun.objects.create(listing=listing, plan='day', hours_paid=11, started_at=timezone.now() - timedelta(hours=1),
+                                    ends_at=values['boosted_until'])
         for position in range(photos):
             ListingPhoto.objects.create(listing=listing, image=image(), position=position)
         return listing
@@ -235,7 +237,8 @@ class SmartBoostApiTests(TestCase):
 
         # The boost ends: the bonus stops and the card gets the "Boost ended" report.
         now = timezone.now()
-        Listing.objects.filter(pk=onion.pk).update(boost_started_at=now - timedelta(hours=2), boosted_until=now - timedelta(minutes=1))
+        Listing.objects.filter(pk=onion.pk).update(boosted_until=now - timedelta(minutes=1))
+        BoostRun.objects.filter(listing=onion).update(started_at=now - timedelta(hours=2), ends_at=now - timedelta(minutes=1))
         ContactUnlock.objects.filter(listing=onion).update(created_at=now - timedelta(minutes=30))
         ended = self.client.get(reverse('listings:detail', args=[onion.id])).data
         self.assertIsNone(ended['boost'])
@@ -243,6 +246,7 @@ class SmartBoostApiTests(TestCase):
         # Boosting again starts a fresh report.
         again = self.client.post(url, {'plan': 'quick'}, format='json').data
         self.assertEqual(again['boost']['views'], 0)
+        self.assertEqual(BoostRun.objects.filter(listing=onion).count(), 2)  # extensions kept one run; this is a new one
 
     # ---------- preview ----------
 

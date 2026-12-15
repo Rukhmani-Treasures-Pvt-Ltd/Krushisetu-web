@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, Clock, Eye, Images, MapPin, Package, Phone, Plus, Users, Zap } from 'lucide-react'
+import { BarChart3, CircleAlert, Clock, Eye, Images, MapPin, Package, Phone, Plus, Users, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { boostClock, boostDay, endsSoon, hoursLeft, isBoosted, recentlyEnded } from '../lib/boost.js'
 import { deleteListing } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { timeAgo } from '../lib/time.js'
+import BoostReportDialog from './BoostReportDialog.jsx'
 import ListingBuyersDialog from './ListingBuyersDialog.jsx'
 
 // A farmer's own listing, with Boost / Edit / Delete.
@@ -15,12 +16,22 @@ function MyListingCard({ listing }) {
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
   const [showBuyers, setShowBuyers] = useState(false)
+  const [showReport, setShowReport] = useState(false)
   const cancelRef = useRef(null)
   const live = listing.status === 'active'
   const title = listingTitle(listing, t.categories[listing.category])
   const unit = t.units[listing.unit] ?? listing.unit
   const boosted = live && isBoosted(listing)
   const ended = live && !boosted ? recentlyEnded(listing) : null
+  // Algorithm 4 numbers of the running or last boost (owner only), and a tip when few buyers open it.
+  const report = boosted && listing.boost.shown !== undefined ? listing.boost : ended
+  const lowClicks = report?.tips?.find((tip) => tip.code === 'low_clicks')
+  const reportButton = (
+    <button type="button" onClick={() => setShowReport(true)} className="flex shrink-0 items-center gap-1 font-semibold text-amber-700 underline underline-offset-2">
+      <BarChart3 className="size-3.5" aria-hidden="true" />
+      {t.boost.fullReport}
+    </button>
+  )
 
   useEffect(() => {
     if (confirming) cancelRef.current?.focus()
@@ -105,10 +116,22 @@ function MyListingCard({ listing }) {
               </span>
             )}
           </p>
-          {boosted && listing.boost.views !== undefined && (
-            <p className="flex items-center gap-1 text-amber-700">
-              <Zap className="size-3.5" aria-hidden="true" />
-              {t.boost.during(listing.boost.views, listing.boost.unlocks)}
+          {boosted && report && (
+            <div className="text-amber-800">
+              <p className="flex items-start gap-1">
+                <Zap className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                {t.boost.during(report)}
+              </p>
+              <p className="flex items-center justify-between gap-2 pl-[18px]">
+                <span>{t.boost.places(report)}</span>
+                {reportButton}
+              </p>
+            </div>
+          )}
+          {lowClicks && (
+            <p className="flex gap-1.5 rounded-2xl bg-amber-50 px-3 py-2 text-amber-900">
+              <CircleAlert className="size-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+              {t.boost.lowClicks(lowClicks.clickRate)}
             </p>
           )}
           {boosted && endsSoon(listing) && (
@@ -125,8 +148,10 @@ function MyListingCard({ listing }) {
           {ended && (
             <div className="rounded-2xl bg-amber-50 px-3 py-2 text-amber-900">
               <p className="font-semibold">{t.boost.ended(boostDay(ended.endedAt, t.locale))}</p>
-              <p className="flex items-center justify-between gap-2">
-                {t.boost.report(ended.views, ended.unlocks)}
+              <p>{t.boost.report(ended)}</p>
+              <p>{t.boost.places(ended)}</p>
+              <p className="mt-1 flex items-center justify-between gap-2">
+                {reportButton}
                 <Link to={`/boost?for=${listing.id}`} className="shrink-0 font-semibold text-amber-700 underline underline-offset-2">
                   {t.boost.boostAgain}
                 </Link>
@@ -143,6 +168,7 @@ function MyListingCard({ listing }) {
           </button>
         </div>
         {showBuyers && <ListingBuyersDialog listing={listing} title={title} onClose={() => setShowBuyers(false)} />}
+        {showReport && <BoostReportDialog listing={listing} title={title} onClose={() => setShowReport(false)} />}
 
         <div className="mt-auto pt-3">
           <div className="flex min-h-11 items-center justify-between gap-2 border-t border-card-line pt-3">

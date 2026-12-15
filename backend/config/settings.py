@@ -244,6 +244,12 @@ BOOST_BLOCK = 12                # in every 12 results ...
 BOOST_PER_BLOCK = 3             # ... at most 3 get the bonus (and 1 per farmer, never two in a row)
 BOOST_MAX_DAYS_AHEAD = 7        # a boost cannot be bought further ahead than this
 BOOST_REMIND_HOURS = 2          # farmers are reminded this long before a boost ends
+
+# Algorithm 4: counting how often boosts are shown (listings/impressions.py).
+BOOST_SEEN_MINUTES = 30         # the same viewer counts once per listing in this time
+BOOST_FLUSH_DAYS = 7            # flush_boost_counts moves counts of runs that ended this recently
+BOOST_LOW_CLICK_MIN_SHOWN = 100 # judge the click rate only after this many impressions
+BOOST_LOW_CLICK_RATE = 1.0      # below this % of impressions opened: tip to improve photos or price
 # Room for 5 phone photos in one upload (Django's default limit is 2.5 MB of form fields).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 

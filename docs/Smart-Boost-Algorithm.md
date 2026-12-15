@@ -1,8 +1,8 @@
 # KrushiSetu — Smart Boost Algorithm
 
-**Status:** Stage 1 is built and tested (15 December 2026).
+**Status:** Stage 1 is built and tested (15 December 2026). Algorithm 4, counting how often each boost is shown and opened, is built too (section 20).
 **Covers:** how a paid boost changes where a listing appears, the code that does it, and why each rule exists.
-**Code:** `backend/listings/boost.py`, `ranking.py`, `views.py`, `serializers.py`, `config/settings.py`; frontend `lib/boost.js`, `lib/sponsored.js`, `pages/farmer/BoostPage.jsx`, `components/MyListingCard.jsx`, `pages/farmer/DashboardPage.jsx`.
+**Code:** `backend/listings/boost.py`, `impressions.py`, `ranking.py`, `views.py`, `serializers.py`, `models.py` (`BoostRun`), `config/settings.py`; frontend `lib/boost.js`, `lib/sponsored.js`, `pages/farmer/BoostPage.jsx`, `components/MyListingCard.jsx`, `components/BoostReportDialog.jsx`, `pages/farmer/DashboardPage.jsx`.
 **Builds on:** Algorithm 1 (query understanding, `search.py`) and Algorithm 2 (score out of 100, `ranking.py`), described in `Boost-Search-Recommendation-Algorithm.md`.
 
 ---
@@ -396,22 +396,28 @@ crop = item_key(listing.category, listing.variety)
 others = Listing.objects.filter(owner=request.user, status=Listing.Status.ACTIVE, boosted_until__gt=now).exclude(pk=listing.pk)
 if any(item_key(other.category, other.variety) == crop for other in others):
     return error('boost_same_crop', ...)
-listing.boosted_until = until
-listing.boost_plan = plan
-fields = ['boosted_until', 'boost_plan']
-if not running:  # a new boost: its report starts from zero
-    listing.boost_started_at = now
-    listing.boost_views = 0
-    fields += ['boost_started_at', 'boost_views']
-listing.save(update_fields=fields)
+hours = settings.BOOST_PLANS[plan]
+with transaction.atomic():
+    # Extending keeps the same run (one report for the whole continuous boost); otherwise a new run.
+    run = BoostRun.objects.select_for_update().filter(listing=listing, ends_at__gt=now).first() if running else None
+    if run:
+        run.ends_at, run.plan, run.hours_paid = until, plan, run.hours_paid + hours
+        run.save(update_fields=['ends_at', 'plan', 'hours_paid'])
+    else:
+        BoostRun.objects.create(listing=listing, plan=plan, hours_paid=hours, started_at=now, ends_at=until)
+    listing.boosted_until = until
+    listing.boost_plan = plan
+    listing.save(update_fields=['boosted_until', 'boost_plan'])
 ```
+
+`listing.boosted_until` stays the one field ranking reads (fast, no join). The history and the counts live in `BoostRun` (section 20). `select_for_update()` locks the run row, so two taps on "Boost" at the same moment cannot both extend from the same old end time.
 
 Why the two anti-gaming rules:
 
 - **At most 7 days ahead.** Without it a farmer could stack plans for months and hold a sponsored place indefinitely. Plans are 15, 30 and 72 hours; extending is allowed while the total stays within 7 days.
 - **One boosted listing per crop.** Without it a farmer could list the same onions three times and boost all three. The per-block limit already stops them appearing together, but they would still take the Sponsored row turns of other farmers. "Same crop" uses `item_key`, so "Red onion" and "कांदा" count as one.
 
-Extending a running boost keeps `boost_started_at` and `boost_views`, so the report covers the whole continuous boost.
+Extending a running boost keeps the same `BoostRun`, so the report covers the whole continuous boost; a boost bought after the last one ended starts a new run with its own report. Deleting a listing ends its running `BoostRun` at that moment.
 
 ---
 
@@ -447,28 +453,15 @@ Reusing `rank()` instead of writing a separate estimate means the preview can ne
 
 ### What is counted
 
-Two fields were added to `Listing` (migration `0002_boost_report`):
+Each boost is a `BoostRun` row with its own counts: times **shown**, times **opened** from a sponsored card, the **average place** on Best match pages, and all **views** while it ran. How they are counted is Algorithm 4, in section 20. (Stage 1 first kept two fields on `Listing`, `boost_started_at` and `boost_views`; migration `0003_boostrun` moved them into `BoostRun` without losing any history.)
 
-| Field | Meaning |
-|---|---|
-| `boost_started_at` | when the current (or last) continuous boost started |
-| `boost_views` | views counted while a boost was running |
-
-`ListingViewView` already counted one view per person per 6 hours. It now also adds 1 to `boost_views` while the listing is boosted, in the same `UPDATE` with `F()` expressions, so two views at the same moment cannot overwrite each other:
-
-```python
-changes = {'views': F('views') + 1}
-if listing.is_boosted:
-    changes['boost_views'] = F('boost_views') + 1  # for the farmer's boost report
-Listing.objects.filter(pk=listing.pk).update(**changes)
-```
-
-Number unlocks during the boost are not stored separately: they are counted from `ContactUnlock` rows between `boost_started_at` and `boosted_until` when the owner asks.
+Number unlocks during the boost are not stored separately: they are counted from `ContactUnlock` rows between the run's `started_at` and `ends_at` when the owner asks.
 
 ### What the owner gets (`serializers.py`)
 
-- `boost` (while running): `plan`, `until`, and for the owner only `startedAt`, `views`, `unlocks`.
-- `lastBoost` (after it ended, owner only): `plan`, `endedAt`, `startedAt`, `views`, `unlocks`.
+- `boost` (while running): `plan`, `until`, and for the owner only the report of the running `BoostRun`: `startedAt`, `endsAt`, `hoursPaid`, `shown`, `opened`, `clickRate`, `averagePlace`, `views`, `unlocks`, `tips`.
+- `lastBoost` (after it ended, owner only): `endedAt` and the same report for the last run.
+- `GET /api/listings/<id>/boost-report/` (owner): the running boost and up to 10 past boosts, for the **Full report** dialog.
 - `sponsored`: `true` when the bonus placed this listing. Cards show the Sponsored tag from this flag, not from `boost`, so a boosted listing that got no bonus (overpriced, unrelated search) is not tagged as sponsored.
 
 Other people never see the report fields.
@@ -477,10 +470,11 @@ Other people never see the report fields.
 
 | Where | When | Text |
 |---|---|---|
-| listing card (My listings) | boost running | "This boost: 12 views · 0 numbers unlocked" |
+| listing card (My listings) | boost running | "This boost: Shown 2 times · opened 1 (50%)" and "Average place 1 · 0 numbers unlocked", with a **Full report** link |
 | listing card | ends within 2 hours | "Boost ends at 11:56 am" with an **Extend** link |
 | dashboard | ends within 2 hours | a banner per listing: "Your Fresh onion boost ends at 11:56 am. Extend it to keep the bonus." |
-| listing card | ended in the last 7 days | "Boost ended Tue, 15 Dec, 5:56 am · 40 views · 1 number unlocked" with a **Boost again** link |
+| listing card | ended in the last 7 days | "Boost ended Tue, 15 Dec, 6:45 am", "Shown 150 times · opened 1 (0.7%)", "Average place 3 · 0 numbers unlocked", with **Full report** and **Boost again** links |
+| listing card and report | 100+ impressions, under 1% opened | "Few buyers open it (0.7%). Better photos or a fairer price help." |
 
 `lib/boost.js` decides these with two small functions, using the server's times:
 
@@ -537,6 +531,10 @@ All numbers are settings in `config/settings.py` and can be tuned without code c
 | `BOOST_PER_BLOCK` | 3 | sponsored listings per block |
 | `BOOST_MAX_DAYS_AHEAD` | 7 | a boost may end at most this far ahead |
 | `BOOST_REMIND_HOURS` | 2 | reminder window (the frontend mirrors it as `REMIND_HOURS`) |
+| `BOOST_SEEN_MINUTES` | 30 | Algorithm 4: the same viewer counts once per boost in this time |
+| `BOOST_FLUSH_DAYS` | 7 | `flush_boost_counts` moves counts of runs that ended this recently |
+| `BOOST_LOW_CLICK_MIN_SHOWN` | 100 | judge the click rate only after this many impressions |
+| `BOOST_LOW_CLICK_RATE` | 1.0 | below this % opened: the low-click tip |
 
 ---
 
@@ -550,6 +548,8 @@ All numbers are settings in `config/settings.py` and can be tuned without code c
 | `POST /api/listings/<id>/boost/` | owner | `{plan}`; errors `listing_not_active`, `boost_too_long`, `boost_same_crop`, `test_mode_off` |
 | `GET /api/listings/<id>/boost-preview/` | owner | `search, district, state, total, placeWithout, placeWith, score, bonus, maxBonus, factors, market {average, count, unit, percentAbove}, tips`; errors `listing_not_active`, `no_preview` |
 | `GET /api/listings/mine/` | owner | each listing's `boost` (with report) and `lastBoost` |
+| `GET /api/listings/<id>/boost-report/` | owner | `{current, history (up to 10), tips}`; each run: `startedAt, endsAt, plan, hoursPaid, shown, opened, clickRate, averagePlace, views, unlocks, running` |
+| `POST /api/listings/<id>/view/` | anyone | `{from: "sponsored"}` when opened from a sponsored card (counted as a click on the boost) |
 
 ---
 
@@ -565,7 +565,9 @@ All numbers are settings in `config/settings.py` and can be tuned without code c
 | per-block limits | list slice of the current block + set of farmer ids | O(12) per position |
 | one per farmer (Sponsored rows) | hash map `owner → best listing` | O(n) |
 | hourly rotation | `hour mod n` list rotation, computed from the clock | O(n), stateless |
-| view counting | atomic `UPDATE … SET x = x + 1` (`F()` expressions) | 1 query, safe with concurrent views |
+| view and open counting | atomic `UPDATE … SET x = x + 1` (`F()` expressions) | 1–2 queries, safe with concurrent views |
+| impressions (Algorithm 4) | Redis `INCR` counters per run; `SET NX` with expiry for "seen in the last 30 minutes" | 1 query (current runs) + a few Redis calls per page |
+| flush (Algorithm 4) | `GET` many → `DECR` by the amount → `UPDATE … + n` | 1 query + 1 `UPDATE` per run with counts |
 
 A best-match search costs a fixed number of queries whatever the number of listings: the listing query, photos, 2 popularity queries and at most 1 market query. Ranking is limited to the 500 newest matches (`MAX_CANDIDATES`).
 
@@ -625,7 +627,9 @@ Without the boost Fresh ties with Costly at 71 and the tie goes to the higher id
 | Placement | a bonus moves a listing up; 3 per block, 1 per farmer, never two in a row, nobody lost; a boost that cannot use its bonus competes with its score; bonus 0 = normal listing |
 | API | boosted listing moves up and is `sponsored`; overpriced boost gets no bonus; place-only match gets no bonus; newest and price sorts ignore boosts; bonus stops by itself at the end time; Sponsored rows one per farmer with hourly turns (clock mocked); Sponsored rows leave out overpriced; boost rules (7 days, same crop, extend) and report; preview places and tips |
 
-Two older tests that expected "boosted first" were changed to the new rules (`test_ranking.py`, `test_listings_api.py`). All **58 listing tests pass**. The whole backend suite runs 141 tests; the only 2 errors are in `adminpanel/tests/test_admin_api.py` (`test_listing_status`, `test_listing_status_2`), which contain an unfinished `self.assertEqual()` with no arguments and are not related to Smart Boost.
+**Algorithm 4** (`listings/tests/test_impressions.py`, 10 tests): the sponsored listing is counted once per viewer, never for its owner; not counted when the boost did not place it or in Newest first; the place across pages (page 2, place 4); Sponsored rows count without a place; a Redis failure never breaks the page; opened from a sponsored card and the click rate; the flush moves counts without changing totals and counting carries on after it; extending keeps one run and a new boost starts another; deleting a listing ends its run; the report endpoint with the running boost, history, unlocks per run and the low-click tip.
+
+Two older tests that expected "boosted first" were changed to the new rules (`test_ranking.py`, `test_listings_api.py`). All **68 listing tests pass**. The whole backend suite runs 151 tests; the only 2 errors are in `adminpanel/tests/test_admin_api.py` (`test_listing_status`, `test_listing_status_2`), which contain an unfinished `self.assertEqual()` with no arguments and are not related to Smart Boost.
 
 **Browser** (temporary accounts and listings, deleted afterwards), 23 checks, all passed:
 
@@ -635,6 +639,8 @@ Two older tests that expected "boosted first" were changed to the new rules (`te
 - My listings: running stats, "Boost ends at" with Extend, "Boost ended" with the report and Boost again.
 - Boost page: preview "Now #4 of 6 → With boost #1 of 6", bonus and price check; the same-crop and 7-day errors shown as messages.
 - Hindi and Marathi text, phone width with no sideways scroll, no page errors.
+
+**Algorithm 4 browser check**, against real Redis, 18 checks, all passed: a buyer's Best match page counts the sponsored listing at place 1; opening the sponsored card sends `from: "sponsored"` and the click rate updates; the same buyer again within 30 minutes is not counted twice; the farmer's card shows shown · opened (rate) and average place · unlocks; the ended card shows its report and the low-click tip; the Full report dialog lists the running boost and past boosts; `flush_boost_counts` moves the counts into the database and the numbers stay the same; Hindi text, phone width, no page errors.
 
 Lint (oxlint) and the production build pass.
 
@@ -659,7 +665,208 @@ Lint (oxlint) and the production build pass.
 
 | Stage | Adds | Needs |
 |---|---|---|
-| 2 | fair turns (a boost shown more than its share gets × 0.6, less × 1.2), click quality (× 0.7 to × 1.1 after 200 views), buyer interest (× 1.2 for crops the buyer looks at), average place in the report | view/click counting per position (Algorithm 4), buyer interests (Algorithm 5) |
+| 2 | fair turns (a boost shown more than its share gets × 0.6, less × 1.2), click quality (× 0.7 to × 1.1 after 200 views), buyer interest (× 1.2 for crops the buyer looks at) | shown per hour paid and click rate: **ready** (Algorithm 4, section 20); buyer interests (Algorithm 5) |
 | 3 | area (district / state / all India, priced by area), plan levels | real payments |
 
 Each new factor is one more multiplier in `compute_bonus()`; `place()`, the Sponsored rows, the preview and the report do not change.
+
+---
+
+## 20. Algorithm 4: counting how often a boost is shown and opened
+
+Smart Boost decides **where** a boosted listing appears. Algorithm 4 answers **what the farmer got for it**: how many buyers saw it with the boost, how many opened it, at what place, and how many took the number. These numbers feed the farmer's report now and Smart Boost Stage 2 later (fair turns need "shown per hour paid", click quality needs "opened ÷ shown").
+
+### 20.1 What is counted
+
+| Count | Counted when | Stored |
+|---|---|---|
+| **shown** | the boost placed the listing on a Best match page (`sponsored: true`), or it was in a Sponsored row sent to a viewer | Redis counter, flushed to `BoostRun.shown` |
+| **place** | its position on a Best match page (1, 4, 6 …): the total and how many times | Redis counters, flushed to `place_total`, `place_count` |
+| **opened** | a buyer opened it from a sponsored card | `BoostRun.opened`, written at once |
+| **views** | anyone opened it while the boost ran | `BoostRun.views`, written at once |
+| **unlocks** | a buyer took the farmer's number from it during the boost | counted from `ContactUnlock` when the report is read |
+
+Rules that keep the numbers honest:
+
+- **Counted on the server when the page is sent** (the option chosen). The browser cannot fake an impression, and every farmer is counted the same way. The cost: a card below the fold that the buyer never scrolled to still counts.
+- **The same viewer counts once per 30 minutes** (`BOOST_SEEN_MINUTES`): a signed-in buyer by account, a guest by IP address. Refreshing or paging back and forth does not inflate it.
+- **The owner never counts** for their own listing.
+- **Only when the boost did the work.** A boosted listing that got no bonus (overpriced, place-only search) or shown in Newest first is not "shown with the boost", so it is not counted.
+- Opens are counted with the existing view rule: one per person per 6 hours.
+
+### 20.2 Where counting happens
+
+Best match pages, after the paginator has cut the page (`ListingListCreateView.get`). The place is absolute, so the 2nd card on page 2 of 24 is place 26:
+
+```python
+if params.get('sort') == 'best' and page:
+    # Algorithm 4: each listing the boost placed on this page counts as shown, at its place.
+    first = paginator.page.start_index()
+    impressions.count_shown(request, [(item, first + i) for i, item in enumerate(page) if getattr(item, 'sponsored', False)])
+```
+
+Sponsored rows (`SponsoredListingsView`): only the cards actually sent (`limit`), with no place, because a row position is a rotation turn, not a rank:
+
+```python
+impressions.count_shown(request, [(listing, None) for listing in ordered[:limit]])
+```
+
+Opens (`ListingViewView`): the frontend marks a click on a sponsored card (`{from: "sponsored"}`), and the view counter adds to the running `BoostRun`:
+
+```python
+if listing.is_boosted:
+    changes = {'views': F('views') + 1}
+    if request.data.get('from') == 'sponsored':
+        changes['opened'] = F('opened') + 1
+    now = timezone.now()
+    BoostRun.objects.filter(listing=listing, started_at__lte=now, ends_at__gt=now).update(**changes)
+```
+
+### 20.3 Redis counters and the "seen recently" check (`listings/impressions.py`)
+
+Impressions happen on every page a buyer loads, many times more often than opens. Writing a database row for each would make search slower and load Postgres for a number nobody needs to the second. So each run has three counters in Redis:
+
+```
+boost:shown:<run id>     boost:place:<run id>     boost:placed:<run id>
+```
+
+```python
+def _count_shown(request, shown):
+    viewer_id = request.user.id if request.user.is_authenticated else None
+    shown = [(listing, place) for listing, place in shown if listing.owner_id != viewer_id]
+    if not shown:
+        return 0
+    runs = current_runs([listing.id for listing, _ in shown])
+    who = viewer_key(request)
+    seconds = settings.BOOST_SEEN_MINUTES * 60
+    counted = 0
+    for listing, place in shown:
+        run_id = runs.get(listing.id)
+        if run_id is None:
+            continue
+        # add() only succeeds for the first sighting in the window: an atomic "seen recently?" check.
+        if not cache.add(f'boost:seen:{run_id}:{who}', 1, seconds):
+            continue
+        _add('shown', run_id, 1)
+        if place:
+            _add('place', run_id, place)
+            _add('placed', run_id, 1)
+        counted += 1
+    return counted
+```
+
+How it works:
+
+1. Drop the viewer's own listings.
+2. `current_runs()` finds the running `BoostRun` of each listing in **one query** (at most 3 per Best match page, at most 24 in a row).
+3. **Repeat check:** `cache.add(key, 1, 30 minutes)` is Redis `SET NX EX`. It succeeds only if the key does not exist yet, and Redis does it as one atomic step, so two requests from the same buyer at the same moment cannot both count. The key expires by itself: no clean-up.
+4. **Counting:** `_add()` uses `INCR` (`cache.incr`), which is atomic in Redis: a thousand buyers at the same second give exactly a thousand. `cache.add(key, 0, timeout=None)` creates a missing counter first.
+5. **Never break a page:** `count_shown()` wraps all of this in `try/except` and logs a warning. If Redis is down, the buyer still gets results; only that impression is lost.
+
+### 20.4 Live numbers and the flush
+
+Counts wait in Redis until `manage.py flush_boost_counts` moves them into `BoostRun` (in production every 5 minutes from cron: `*/5 * * * * python manage.py flush_boost_counts`).
+
+```python
+def flush(days=None):
+    days = settings.BOOST_FLUSH_DAYS if days is None else days
+    since = timezone.now() - timedelta(days=days)
+    run_ids = list(BoostRun.objects.filter(ends_at__gt=since).values_list('id', flat=True))
+    updated = 0
+    for run_id, counts in pending(run_ids).items():
+        counts = {field: n for field, n in counts.items() if n}
+        if not counts:
+            continue
+        with transaction.atomic():
+            for name, field in FIELDS.items():
+                if counts.get(field):
+                    cache.decr(_key(name, run_id), counts[field])
+            BoostRun.objects.filter(pk=run_id).update(**{field: F(field) + n for field, n in counts.items()})
+        updated += 1
+    return updated
+```
+
+- `pending()` reads all counters of all recent runs in **one Redis round trip** (`get_many`).
+- Each counter is lowered by **exactly the amount written** (`DECR n`), not reset to 0. An impression that arrives between the read and the write stays in Redis for the next flush, so nothing is lost or counted twice.
+- The database gets one `UPDATE … SET shown = shown + n` per run with counts, so it is safe even if two flushes overlap.
+
+**The farmer always sees live numbers**, flushed or not: every report adds what is still in Redis.
+
+```python
+def report(run, unlocks, pending_counts=None):
+    extra = pending_counts if pending_counts is not None else pending([run.id]).get(run.id, {})
+    shown = run.shown + extra.get('shown', 0)
+    place_total = run.place_total + extra.get('place_total', 0)
+    place_count = run.place_count + extra.get('place_count', 0)
+    return {
+        ...
+        'shown': shown,
+        'opened': run.opened,
+        'clickRate': round(100 * run.opened / shown, 1) if shown else None,
+        'averagePlace': round(place_total / place_count, 1) if place_count else None,
+        ...
+    }
+```
+
+So the system works correctly even before cron is set up; the flush only moves the numbers to permanent storage. *My listings* reads the waiting counts for all the farmer's listings in one `get_many` and passes them to the serializer, instead of one Redis call per card.
+
+### 20.5 The `BoostRun` table
+
+| Field | Meaning |
+|---|---|
+| `listing` | the boosted listing (deleted with it) |
+| `plan` | the last plan bought for this run |
+| `hours_paid` | all hours bought for this run (15 + 30 when a quick boost was extended with a day plan) |
+| `started_at`, `ends_at` | the continuous boost; extending moves `ends_at`, deleting the listing ends it now |
+| `shown`, `place_total`, `place_count` | impressions and places (from Redis, by the flush) |
+| `opened`, `views` | opens from sponsored cards and all opens while the boost ran |
+
+Indexes: `(listing, -started_at)` for "the newest run of this listing" and `(ends_at)` for "runs to flush". Ranking never touches this table: it keeps reading `Listing.boosted_until`, so searches stay as fast as before.
+
+### 20.6 The report and the tip
+
+`GET /api/listings/<id>/boost-report/` (owner only) returns the running boost (`current`), up to 10 past boosts (`history`) and `tips`. Unlocks for every run are counted from one query: the listing's unlock times are loaded once and each run counts those between its start and end.
+
+```python
+def tips(data):
+    if data['shown'] >= settings.BOOST_LOW_CLICK_MIN_SHOWN and (data['clickRate'] or 0) < settings.BOOST_LOW_CLICK_RATE:
+        return [{'code': 'low_clicks', 'clickRate': data['clickRate'] or 0}]
+    return []
+```
+
+The tip waits for 100 impressions: with fewer, one click more or less swings the rate too much to judge.
+
+### 20.7 Frontend
+
+- `lib/listingLink.js`: `open(id, { from })` puts `from` in the router state of the link; `CropCard` passes `from: 'sponsored'` when the card is in a Sponsored row or has `sponsored: true`.
+- `ListingDialog` reads it and calls `countView(listing, from)`, which sends `{from: "sponsored"}` with the view. (A shared link has no router state, so it counts as a normal view, which is correct.)
+- `MyListingCard`: the running and ended notes show "Shown … · opened … (rate)" and "Average place … · … numbers unlocked", the low-click tip, and a **Full report** link.
+- `BoostReportDialog` (new): the running boost and past boosts with dates, plan and hours paid, the numbers and total views.
+- Text in English, Hindi and Marathi (`i18n/boost.js`).
+
+### 20.8 Worked example from the browser check
+
+| Step | shown | place total / count | opened | click rate | average place |
+|---|---|---|---|---|---|
+| a guest loads the Sponsored row | 1 | 0 / 0 | 0 | — | — |
+| a buyer searches; the boost puts it 1st | 2 | 1 / 1 | 0 | 0% | 1 |
+| the buyer opens the sponsored card | 2 | 1 / 1 | 1 | 50% | 1 |
+| the same buyer searches again within 30 minutes | 2 (not counted) | 1 / 1 | 1 | 50% | 1 |
+| `flush_boost_counts` | database 2, Redis 0 | 1 / 1 | 1 | 50% | 1 |
+
+The ended boost in the same check had been shown 150 times and opened once: click rate 0.7%, under 1% after 100+ impressions, so the card showed "Few buyers open it (0.7%). Better photos or a fairer price help."
+
+### 20.9 Complexity and limits
+
+| Step | Cost |
+|---|---|
+| counting on a page | 1 query (current runs) + up to 7 small Redis calls per sponsored card: the 30-minute check, then create-if-missing and `INCR` for each counter (at most 3 cards on a Best match page, `limit` in a row) |
+| a report | 1–2 queries + 1 Redis `get_many` |
+| flush | 1 query + 1 Redis `get_many` + 1 `UPDATE` per run with counts: O(R) for R recent runs |
+
+Limits:
+
+- Counts waiting in Redis are lost if Redis loses its data before a flush. With the flush every 5 minutes that is at most 5 minutes of impressions; opens and views are written straight to the database and are never lost.
+- Guests are told apart by IP address, so several guests behind one IP (an office, a mobile network) in the same 30 minutes count once: slightly under-counted, never over-counted.
+- A card below the fold counts as shown (the choice of server-side counting).
+- Production needs the cron line above; without it the numbers stay correct but live only in Redis.
