@@ -84,6 +84,22 @@ export async function signUp(details) {
   return startSession(await api('/auth/signup/', { method: 'POST', body: details, auth: false }))
 }
 
+// Checks a Google ID token with the server. Resolves to the tokens ({ access, refresh, user }) when
+// this Google account is linked (pass them to completeLogIn), else to { googleToken, email, name }:
+// the mobile number must be verified once (pages/auth/GoogleLinkPage.jsx). Throws ApiError.
+export async function signInWithGoogle(credential) {
+  return api('/auth/google/', { method: 'POST', body: { credential }, auth: false })
+}
+
+// Links a Google account to the signed-in account, or unlinks it. Throws ApiError.
+export async function linkGoogle(credential) {
+  updateAccount(await api('/auth/me/google/', { method: 'POST', body: { credential } }))
+}
+
+export async function unlinkGoogle() {
+  updateAccount(await api('/auth/me/google/', { method: 'DELETE' }))
+}
+
 // Signs in with the tokens returned by a verified login code. Returns the account.
 export function completeLogIn(tokens) {
   return startSession(tokens)

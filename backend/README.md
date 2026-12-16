@@ -58,15 +58,18 @@ The admin site is at http://localhost:8000/admin/. The React app (http://localho
 
 ## Sign-up and login API (`accounts` app)
 
-Farmers and buyers have no password: they sign up and log in with their mobile number and a one-time code (OTP). Staff sign in to the admin panel with email and password. Every endpoint except these needs `Authorization: Bearer <access token>`.
+Farmers and buyers have no password: they sign up and log in with their mobile number and a one-time code (OTP), or with Google once their number is verified. Staff sign in to the admin panel with email and password. Every endpoint except these needs `Authorization: Bearer <access token>`.
 
 | Endpoint | Body | Returns |
 | --- | --- | --- |
-| `POST /api/auth/otp/send/` | `phone`, `purpose` (`signup` or `login`) | `expiresIn`, `resendIn` (and `demoCode` in debug mode) |
-| `POST /api/auth/otp/verify/` | `phone`, `purpose`, `code` | sign-up: `verificationToken`; login: `access`, `refresh`, `user` |
+| `POST /api/auth/otp/send/` | `phone`, `purpose` (`signup`, `login` or `google`) | `expiresIn`, `resendIn` (and `demoCode` in debug mode) |
+| `POST /api/auth/otp/verify/` | `phone`, `purpose`, `code` (and `googleToken` for `google`) | sign-up: `verificationToken`; login: `access`, `refresh`, `user`; google: tokens if the number has an account (now linked), else `verificationToken` and `name` |
 | `POST /api/auth/signup/` | `verificationToken`, `role` (`farmer`/`buyer`), `name`, `state`, `district`, optional `location`, `taluka`, `village`, `language` | `access`, `refresh`, `user` |
 | `GET` / `PATCH /api/auth/me/` | `name`, `location`, `state`, `district`, `taluka`, `village`, `language` | the user (also `photo` and, for buyers, `contactCredits`) |
 | `PUT` / `DELETE /api/auth/me/photo/` | multipart `photo` | sets or removes the profile photo (resized to 400 px) |
+| `GET /api/auth/config/` | - | `googleClientId` (null when Google sign-in is not set up) |
+| `POST /api/auth/google/` | `credential` (the ID token from Google's button) | linked account: `access`, `refresh`, `user`; otherwise `googleToken`, `email`, `name` |
+| `POST` / `DELETE /api/auth/me/google/` | `credential` | links or unlinks a Google account for the signed-in farmer or buyer; returns the user (`googleEmail`) |
 | `POST /api/auth/token/refresh/` | `refresh` | new `access` and `refresh` (the old refresh token stops working) |
 | `POST /api/auth/logout/` | `refresh` | logs out (the refresh token is blacklisted) |
 | `POST /api/auth/admin/login/` | `email`, `password` | tokens + staff member (`name`, `email`, `isSuperuser`) |
@@ -77,6 +80,7 @@ Errors the app shows to people come back as `{"code": "...", "detail": "..."}`:
 - **Account:** `phone_registered`, `account_not_found`, `account_inactive`.
 - **OTP:** `otp_wrong` (with `attemptsLeft`), `otp_expired`, `otp_too_many_attempts`, `otp_cooldown` (with `retryAfter`), `otp_send_limit`.
 - **Sign-in:** `verification_expired`, `invalid_credentials`.
+- **Google:** `google_invalid`, `google_expired`, `google_email_unverified`, `google_linked`, `google_staff`, `google_unavailable` and `google_not_configured` (both 503).
 
 Form field errors use DRF's usual `{"field": ["message"]}`.
 
@@ -86,6 +90,15 @@ OTP rules are in `config/settings.py`:
 - A new code at most every 30 seconds, and 5 codes per number per hour.
 
 Codes are kept in Redis as hashes. SMS is not connected yet: `accounts.sms.ConsoleSmsBackend` prints each message in the `runserver` terminal. To use a real provider, write a backend class with `send(phone, text)` and set `SMS_BACKEND`. Indian SMS needs DLT-registered templates.
+
+**Sign in with Google** (`accounts/google.py`):
+- The website shows Google's button and sends its ID token to `/api/auth/google/`. The server checks the RS256 signature against Google's public keys (cached in Redis for as long as Google allows), and also `aud` (our client ID), `iss`, the expiry and that the email is verified.
+- The first time, the person verifies their mobile number once (OTP with purpose `google`), because buyers and farmers contact each other by phone. A number that already has an account is linked to the Google account and signs in. A new number goes on to the normal sign-up form, and the new account is linked. After that, Google signs them in with no SMS.
+- One Google account links to one KrushiSetu account (`User.google_id`, unique). Staff can't use it. Blocked accounts can't sign in with Google either.
+- **Setup:**
+  1. In Google Cloud Console, go to **APIs & Services → OAuth consent screen**. Add the app name, logo, and the links to the privacy policy and terms.
+  2. Under **Credentials → Create credentials → OAuth client ID**, choose **Web application**. Add `http://localhost:5173` and the live `https://` address under **Authorized JavaScript origins**.
+  3. Put the client ID in `.env` as `GOOGLE_CLIENT_ID`, then restart Django. Google does not allow plain-http addresses other than localhost, so the button doesn't work on `http://192.168.x.x:5173`.
 
 Run the tests with `python manage.py test accounts`.
 

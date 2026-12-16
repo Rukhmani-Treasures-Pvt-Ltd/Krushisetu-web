@@ -11,7 +11,8 @@ import time
 from django.conf import settings
 from django.core.cache import cache
 
-PURPOSES = ('signup', 'login')
+# 'google': the number added after signing in with Google (links an account, or starts a sign-up).
+PURPOSES = ('signup', 'login', 'google')
 
 
 class OtpError(Exception):

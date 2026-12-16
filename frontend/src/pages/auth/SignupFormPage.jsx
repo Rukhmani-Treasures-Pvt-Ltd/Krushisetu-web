@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { ChevronDown, LoaderCircle } from 'lucide-react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { GoogleIcon } from '../../components/GoogleButton.jsx'
 import PhoneOtpField from '../../components/PhoneOtpField.jsx'
 import PlaceSelect from '../../components/PlaceSelect.jsx'
 import { signUp } from '../../lib/account.js'
+import { clearPendingGoogle, pendingGoogle } from '../../lib/google.js'
 import { findStateIn, stateOptions } from '../../lib/indianStates.js'
 import { useT } from '../../lib/i18n.js'
 import { setLanguage, useLanguage } from '../../lib/language.js'
@@ -16,6 +18,13 @@ const field =
   'h-12 w-full rounded-full border-2 border-[#e5e7e5] bg-[#fafafa] px-5 text-foreground outline-none transition placeholder:text-muted focus:border-primary focus:bg-white disabled:cursor-not-allowed disabled:opacity-50'
 
 const emptyForm = { name: '', phone: '', location: '', state: '', district: '', taluka: '', village: '' }
+
+// Coming from "Continue with Google" (pages/auth/GoogleLinkPage.jsx): the number is already verified
+// and the new account will be linked to the Google account.
+function googleSignup() {
+  const pending = pendingGoogle()
+  return pending?.verificationToken ? pending : null
+}
 
 function Field({ label, htmlFor, error, children }) {
   return (
@@ -36,13 +45,14 @@ function Field({ label, htmlFor, error, children }) {
 function SignupFormPage() {
   const { role } = useParams()
   const navigate = useNavigate()
-  const [form, setForm] = useState(emptyForm)
+  const [google, setGoogle] = useState(googleSignup)
+  const [form, setForm] = useState(() => (google ? { ...emptyForm, name: google.name ?? '', phone: google.phone ?? '' } : emptyForm))
   // Same choice as the header's language picker, so the whole site switches together.
   const language = useLanguage()
   const all = useT()
   const t = all.form
   // Proof from the API that this number was verified with a code; sent with the form.
-  const [verificationToken, setVerificationToken] = useState(null)
+  const [verificationToken, setVerificationToken] = useState(google?.verificationToken ?? null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState(null)
   const phoneVerified = Boolean(verificationToken)
@@ -72,6 +82,11 @@ function SignupFormPage() {
     </>
   )
 
+  function forgetGoogle() {
+    setGoogle(null)
+    clearPendingGoogle()
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
     if (!canSubmit) return
@@ -81,12 +96,17 @@ function SignupFormPage() {
     setSubmitError(null)
     try {
       await signUp({ ...details, verificationToken, role, language })
+      clearPendingGoogle()
       navigate('/signup/done', { replace: true })
     } catch (error) {
       setSubmitting(false)
       if (error.code === 'verification_expired') {
         setVerificationToken(null)
+        forgetGoogle()
         setSubmitError(t.verificationExpired)
+      } else if (error.code === 'google_linked') {
+        forgetGoogle()
+        setSubmitError(all.google.errors.google_linked)
       } else if (error.code === 'phone_registered') {
         setSubmitError(registered)
       } else {
@@ -106,6 +126,12 @@ function SignupFormPage() {
         </span>
         <h1 className="mt-5 text-3xl font-bold tracking-tight text-foreground">{t.title}</h1>
         <p className="mt-2 text-muted">{t.subtitle[role]}</p>
+        {google && (
+          <p className="mx-auto mt-4 flex max-w-sm items-center justify-center gap-2 rounded-2xl bg-white/80 px-4 py-2 text-sm text-foreground ring-1 ring-card-line">
+            <GoogleIcon className="size-4 shrink-0" />
+            <span className="min-w-0">{all.google.signup(google.email)}</span>
+          </p>
+        )}
       </div>
 
       <form
@@ -142,6 +168,7 @@ function SignupFormPage() {
           verified={phoneVerified}
           onVerified={(ok, data) => {
             setVerificationToken(ok ? data.verificationToken : null)
+            if (!ok) forgetGoogle() // a different number: a plain sign-up, not linked to Google
             setSubmitError(null)
           }}
           accountMessage={(code) => code === 'phone_registered' && registered}

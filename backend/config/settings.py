@@ -179,6 +179,7 @@ REST_FRAMEWORK = {
         'otp_send': '20/hour',
         'otp_verify': '60/hour',
         'signup': '20/hour',
+        'google_signin': '60/hour',
         'admin_login': '10/minute',
         'listing_create': '30/day',   # per farmer
         'listing_view': '300/hour',   # per IP
@@ -215,6 +216,9 @@ OTP_RETURN_CODE = env_bool('OTP_RETURN_CODE', DEBUG)
 SIGNUP_TOKEN_MAX_AGE = 15 * 60
 # Where text messages go. The console backend prints them in the runserver terminal.
 SMS_BACKEND = os.environ.get('SMS_BACKEND', 'accounts.sms.ConsoleSmsBackend')
+# Sign in with Google (accounts/google.py). The OAuth Client ID ("Web application") from Google Cloud
+# Console -> APIs & Services -> Credentials. Empty: the Google button is not shown.
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '').strip()
 
 
 # Crop listings (listings app)

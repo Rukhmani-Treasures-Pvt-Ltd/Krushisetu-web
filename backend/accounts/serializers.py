@@ -30,6 +30,13 @@ class OtpSendSerializer(serializers.Serializer):
 
 class OtpVerifySerializer(OtpSendSerializer):
     code = serializers.RegexField(r'^\d{6}$', error_messages={'invalid': 'Enter the 6-digit code.'})
+    # purpose "google": the googleToken from /google/ (proof of the Google account).
+    googleToken = serializers.CharField(required=False, allow_blank=True)
+
+
+class GoogleCredentialSerializer(serializers.Serializer):
+    # The ID token Google's button gives the website.
+    credential = serializers.CharField(max_length=4096)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -38,14 +45,19 @@ class UserSerializer(serializers.ModelSerializer):
     createdAt = serializers.DateTimeField(source='date_joined', read_only=True)
     photo = serializers.SerializerMethodField()
     contactCredits = serializers.IntegerField(source='contact_credits', read_only=True)
+    # The linked Google account's email, or null (Sign in with Google).
+    googleEmail = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             'id', 'phone', 'role', 'name', 'location', 'state', 'district', 'taluka', 'village', 'language',
-            'photo', 'contactCredits', 'createdAt',
+            'photo', 'contactCredits', 'googleEmail', 'createdAt',
         ]
         read_only_fields = fields
+
+    def get_googleEmail(self, user):
+        return user.google_email or None
 
     def get_photo(self, user):
         if not user.photo:

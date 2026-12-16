@@ -1,23 +1,78 @@
 import { useState } from 'react'
-import { Smartphone, Sparkles } from 'lucide-react'
-import { Link, Navigate } from 'react-router'
+import { LoaderCircle, Smartphone, Sparkles } from 'lucide-react'
+import { Link, Navigate, useNavigate } from 'react-router'
+import GoogleButton from '../../components/GoogleButton.jsx'
 import Logo from '../../components/Logo.jsx'
-import { useAccount } from '../../lib/account.js'
+import { completeLogIn, signInWithGoogle, useAccount } from '../../lib/account.js'
+import { clearPendingGoogle, googleErrorKey, savePendingGoogle, useGoogleClientId } from '../../lib/google.js'
 import { useT } from '../../lib/i18n.js'
+import { keepLanguageOnLogIn } from '../../lib/language.js'
+import { takeReturnTo } from '../../lib/returnTo.js'
 import AuthShell, { glassCard, primaryButton } from './AuthShell.jsx'
 
-function GoogleIcon() {
+// "Continue with Google". A linked Google account signs in at once; otherwise the mobile number is
+// verified once on /login/google. Hidden when Google sign-in is not set up on the server.
+function GoogleSignIn({ text, onTokens }) {
+  const t = useT().google
+  const clientId = useGoogleClientId()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null) // a key of t.errors
+
+  async function handle(credential) {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await signInWithGoogle(credential)
+      if (result.access) {
+        clearPendingGoogle()
+        onTokens(result)
+        return
+      }
+      savePendingGoogle(result)
+      navigate('/login/google')
+    } catch (problem) {
+      setError(googleErrorKey(problem))
+      setBusy(false)
+    }
+  }
+
+  if (!clientId) return clientId === undefined ? <div className="mt-6 h-[4.25rem]" aria-hidden="true" /> : null
   return (
-    <svg viewBox="0 0 24 24" className="size-5 fill-current" aria-hidden="true">
-      <path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z" />
-    </svg>
+    <>
+      <div className="mt-6 flex items-center gap-3 text-xs text-muted">
+        <span className="h-px flex-1 bg-card-line" />
+        {text.or}
+        <span className="h-px flex-1 bg-card-line" />
+      </div>
+      <div className="mt-4">
+        <GoogleButton clientId={clientId} onCredential={handle} onError={setError} />
+      </div>
+      {busy && (
+        <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm text-muted">
+          <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+          {t.signingIn}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-600">
+          {t.errors[error] ?? t.errors.server}
+        </p>
+      )}
+    </>
   )
 }
 
 function LoginPage() {
   const { login: text } = useT()
-  const [googleNote, setGoogleNote] = useState(false)
-  if (useAccount()) return <Navigate to="/" replace />
+  const [next, setNext] = useState('/')
+  // Signed in (also right after Google sign-in here): go home, or back to the crop the visitor tried to open.
+  if (useAccount()) return <Navigate to={next} replace />
+
+  function handleTokens(tokens) {
+    setNext(takeReturnTo() ?? '/') // before signing in, so the redirect above already has it
+    keepLanguageOnLogIn(completeLogIn(tokens))
+  }
 
   return (
     <AuthShell centered>
@@ -45,24 +100,7 @@ function LoginPage() {
           {text.noOtp}
         </Link>
 
-        <div className="mt-6 flex items-center gap-3 text-xs text-muted">
-          <span className="h-px flex-1 bg-card-line" />
-          {text.or}
-          <span className="h-px flex-1 bg-card-line" />
-        </div>
-        <button
-          type="button"
-          onClick={() => setGoogleNote(true)}
-          className="mx-auto mt-4 flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-foreground transition hover:bg-primary-soft"
-        >
-          <GoogleIcon />
-          {text.google}
-        </button>
-        {googleNote && (
-          <p role="status" className="mt-3 text-sm text-muted">
-            {text.googleNote}
-          </p>
-        )}
+        <GoogleSignIn text={text} onTokens={handleTokens} />
       </section>
 
       <p className="mt-6 text-center text-sm text-muted">

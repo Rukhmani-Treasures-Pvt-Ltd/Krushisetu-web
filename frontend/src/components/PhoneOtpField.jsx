@@ -21,7 +21,8 @@ const field =
 // Calls onVerified(true, data) once the code checks out (data from the API: a verification
 // token for sign-up, tokens and the user for login), and onVerified(false) if the number changes.
 // `accountMessage(code)` returns what to show for 'phone_registered' / 'account_not_found'.
-function PhoneOtpField({ id, label, t, purpose, phone, onPhoneChange, verified, onVerified, accountMessage }) {
+// `extra` is sent along when checking the code (purpose 'google': { googleToken }).
+function PhoneOtpField({ id, label, t, purpose, extra, phone, onPhoneChange, verified, onVerified, accountMessage }) {
   const [status, setStatus] = useState('idle') // idle | sending | sent | verifying
   const [code, setCode] = useState('')
   const [error, setError] = useState(null)
@@ -86,7 +87,7 @@ function PhoneOtpField({ id, label, t, purpose, phone, onPhoneChange, verified, 
     const ticket = ++request.current
     setStatus('verifying')
     setError(null)
-    const result = await verifyOtp(toE164(phone), value, purpose)
+    const result = await verifyOtp(toE164(phone), value, purpose, extra)
     if (ticket !== request.current) return
     if (result.ok) {
       reset()

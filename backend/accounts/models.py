@@ -45,6 +45,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     # Buyers: use their searches, opens, saves and unlocks to learn which crops they want (Algorithm 5).
     # Turning it off also deletes what was learned (buyers.interests.clear).
     personalise = models.BooleanField(default=True, help_text='Buyers: learn crop interests from activity.')
+    # Sign in with Google (accounts/google.py): Google's id for the linked account and its email.
+    # Linked after the mobile number is verified once; empty when no Google account is linked.
+    google_id = models.CharField('Google account id', max_length=255, blank=True, editable=False)
+    google_email = models.EmailField('Google email', blank=True, editable=False)
 
     is_active = models.BooleanField(default=True, help_text='Inactive users cannot sign in.')
     # Set when staff block a farmer or buyer from the admin panel (is_active is then False).
@@ -63,6 +67,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         ordering = ['-date_joined']
         constraints = [
             models.UniqueConstraint(Lower('email'), condition=~models.Q(email=''), name='unique_email_when_set'),
+            models.UniqueConstraint(fields=['google_id'], condition=~models.Q(google_id=''), name='unique_google_id_when_set'),
         ]
 
     def __str__(self):

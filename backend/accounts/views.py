@@ -1,6 +1,9 @@
 """Sign-up and login API.
 
 Farmers and buyers:  otp/send -> otp/verify -> (signup) -> tokens.
+With Google:         google -> tokens if the Google account is linked; otherwise the mobile number is
+                     verified once (otp/send + otp/verify with purpose "google"), which links the
+                     account with that number, or starts a sign-up.
 Staff (admin panel): admin/login with email and password -> tokens.
 Errors that the app shows to the user come back as {"code": "...", "detail": "..."}.
 """
@@ -22,9 +25,11 @@ from core.photos import PhotoError, process_photo
 from notifications import send as alerts
 
 from . import otp
+from .google import GoogleError, verify_id_token
 from .models import User
 from .serializers import (
     AdminLoginSerializer,
+    GoogleCredentialSerializer,
     MeUpdateSerializer,
     OtpSendSerializer,
     OtpVerifySerializer,
@@ -36,6 +41,7 @@ from .sms import send_otp_sms
 from .throttles import IpScopedThrottle
 
 SIGNUP_SALT = 'accounts.signup'
+GOOGLE_SALT = 'accounts.google'
 APP_ROLES = (User.Role.FARMER, User.Role.BUYER)
 
 
@@ -65,11 +71,16 @@ def app_user(phone):
 
 def account_problem(phone, purpose):
     """Why a code must not be sent or accepted for this number, as an error Response, or None."""
+    registered = User.objects.filter(phone=phone).exists()
     if purpose == 'signup':
-        if User.objects.filter(phone=phone).exists():
+        if registered:
             return error('phone_registered', 'This number is already registered. Please log in.', status.HTTP_409_CONFLICT)
         return None
+    if purpose == 'google' and not registered:
+        return None  # a new number: Google sign-in continues with a sign-up
     user = app_user(phone)
+    if purpose == 'google' and user is None:  # a staff number
+        return error('phone_registered', 'This number is already registered.', status.HTTP_409_CONFLICT)
     if user is None:
         return error('account_not_found', 'No account uses this number. Please sign up.', status.HTTP_404_NOT_FOUND)
     if not user.is_active:
@@ -118,6 +129,11 @@ class OtpVerifyView(APIView):
         data = OtpVerifySerializer(data=request.data)
         data.is_valid(raise_exception=True)
         phone, purpose, code = (data.validated_data[k] for k in ('phone', 'purpose', 'code'))
+        google = None
+        if purpose == 'google':  # checked before the code, so an expired Google step does not use it up
+            google = google_profile(data.validated_data.get('googleToken', ''))
+            if google is None:
+                return google_expired()
         try:
             otp.check_code(phone, purpose, code)
         except otp.OtpError as e:
@@ -127,8 +143,128 @@ class OtpVerifyView(APIView):
             return problem
         if purpose == 'login':
             return Response(signed_in(request, app_user(phone)))
+        if google:
+            return self.google(request, phone, google)
         token = signing.dumps({'phone': phone}, salt=SIGNUP_SALT)
         return Response({'verificationToken': token, 'expiresIn': settings.SIGNUP_TOKEN_MAX_AGE})
+
+    def google(self, request, phone, google):
+        """The number was verified after signing in with Google: link its account, or start a sign-up."""
+        if User.objects.filter(google_id=google['sub']).exclude(phone=phone).exists():
+            return google_linked()
+        user = app_user(phone)
+        if user is None:
+            token = signing.dumps({'phone': phone, 'google': google}, salt=SIGNUP_SALT)
+            return Response({'verificationToken': token, 'expiresIn': settings.SIGNUP_TOKEN_MAX_AGE, 'name': google['name']})
+        if not link_google(user, google):
+            return google_linked()
+        return Response(signed_in(request, user))
+
+
+def google_profile(token):
+    """The Google account in a googleToken from GoogleSignInView, or None if it is invalid or expired."""
+    try:
+        return signing.loads(token, salt=GOOGLE_SALT, max_age=settings.SIGNUP_TOKEN_MAX_AGE)
+    except signing.BadSignature:  # also covers SignatureExpired
+        return None
+
+
+def google_expired():
+    return error('google_expired', 'Your Google sign-in has expired. Please continue with Google again.')
+
+
+def google_linked():
+    return error('google_linked', 'This Google account is already linked to another KrushiSetu account.', status.HTTP_409_CONFLICT)
+
+
+def google_failed(problem):
+    unavailable = problem.code in ('google_unavailable', 'google_not_configured')
+    return error(problem.code, problem.message, status.HTTP_503_SERVICE_UNAVAILABLE if unavailable else status.HTTP_400_BAD_REQUEST)
+
+
+def link_google(user, google):
+    """Links the Google account to `user`. False if another account got it first."""
+    user.google_id, user.google_email = google['sub'], google['email']
+    try:
+        with transaction.atomic():
+            user.save(update_fields=['google_id', 'google_email', 'updated_at'])
+    except IntegrityError:
+        return False
+    return True
+
+
+class AuthConfigView(APIView):
+    """GET {googleClientId}: what the sign-in page needs (null when Google sign-in is not set up)."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response({'googleClientId': settings.GOOGLE_CLIENT_ID or None})
+
+
+class GoogleSignInView(APIView):
+    """POST {credential}: the ID token from Google's button.
+
+    Linked account -> signs in: {access, refresh, user}.
+    Not linked yet -> {googleToken, email, name}: the website asks for the mobile number, verifies it
+    (otp/send + otp/verify with purpose "google" and this googleToken), which links the account with
+    that number or starts a sign-up.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [IpScopedThrottle]
+    throttle_scope = 'google_signin'
+
+    def post(self, request):
+        data = GoogleCredentialSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            claims = verify_id_token(data.validated_data['credential'])
+        except GoogleError as problem:
+            return google_failed(problem)
+        google = {'sub': claims['sub'], 'email': claims['email'].lower(), 'name': str(claims.get('name') or '').strip()[:80]}
+        user = User.objects.filter(google_id=google['sub']).first()
+        if user is None:
+            token = signing.dumps(google, salt=GOOGLE_SALT)
+            return Response({'googleToken': token, 'email': google['email'], 'name': google['name'], 'expiresIn': settings.SIGNUP_TOKEN_MAX_AGE})
+        if user.role not in APP_ROLES:
+            return error('google_staff', 'Staff sign in to the admin panel with their email and password.', status.HTTP_403_FORBIDDEN)
+        if not user.is_active:
+            return error('account_inactive', 'This account is blocked or inactive. Please contact support.', status.HTTP_403_FORBIDDEN)
+        if user.google_email != google['email']:  # the Google account's address changed
+            user.google_email = google['email']
+            user.save(update_fields=['google_email', 'updated_at'])
+        return Response(signed_in(request, user))
+
+
+class MeGoogleView(APIView):
+    """Signed-in farmer or buyer. POST {credential}: link a Google account. DELETE: unlink it."""
+
+    throttle_classes = [IpScopedThrottle]
+    throttle_scope = 'google_signin'
+
+    def post(self, request):
+        if request.user.role not in APP_ROLES:
+            return error('google_staff', 'Staff sign in to the admin panel with their email and password.', status.HTTP_403_FORBIDDEN)
+        data = GoogleCredentialSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            claims = verify_id_token(data.validated_data['credential'])
+        except GoogleError as problem:
+            return google_failed(problem)
+        google = {'sub': claims['sub'], 'email': claims['email'].lower()}
+        if User.objects.filter(google_id=google['sub']).exclude(pk=request.user.pk).exists() or not link_google(request.user, google):
+            return google_linked()
+        return Response(UserSerializer(request.user, context={'request': request}).data)
+
+    def delete(self, request):
+        user = request.user
+        if user.google_id:
+            user.google_id = user.google_email = ''
+            user.save(update_fields=['google_id', 'google_email', 'updated_at'])
+        return Response(UserSerializer(user, context={'request': request}).data)
 
 
 class SignupView(APIView):
@@ -144,9 +280,15 @@ class SignupView(APIView):
         data.is_valid(raise_exception=True)
         fields = dict(data.validated_data)
         try:
-            phone = signing.loads(fields.pop('verificationToken'), salt=SIGNUP_SALT, max_age=settings.SIGNUP_TOKEN_MAX_AGE)['phone']
+            verified = signing.loads(fields.pop('verificationToken'), salt=SIGNUP_SALT, max_age=settings.SIGNUP_TOKEN_MAX_AGE)
         except signing.BadSignature:  # also covers SignatureExpired
             return error('verification_expired', 'Your number verification has expired. Please verify it again.')
+        phone = verified['phone']
+        # Verified after signing in with Google: the new account is linked to it.
+        if google := verified.get('google'):
+            if User.objects.filter(google_id=google['sub']).exists():
+                return google_linked()
+            fields.update(google_id=google['sub'], google_email=google['email'])
         registered = error('phone_registered', 'This number is already registered. Please log in.', status.HTTP_409_CONFLICT)
         try:
             with transaction.atomic():

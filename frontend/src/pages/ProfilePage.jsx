@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Calendar, ChevronRight, FileText, Languages, LifeBuoy, LogOut, MapPin, Package, Pencil, Phone, Plus, ReceiptIndianRupee, ShieldCheck, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import MyListingCard, { EmptyListings } from '../components/MyListingCard.jsx'
-import { card, DetailsForm, OptionList, PhotoPicker } from '../components/ProfileParts.jsx'
+import { card, DetailsForm, GoogleCard, OptionList, PhotoPicker } from '../components/ProfileParts.jsx'
 import { signOut } from '../lib/account.js'
 import { useMyListings } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
@@ -89,6 +89,7 @@ function FarmerProfile({ account }) {
 
           <div className="animate-fade-up space-y-6 [animation-delay:100ms]">
             {accountOptions.length > 0 && <OptionList title={t.profile.account} options={accountOptions} />}
+            <GoogleCard t={t} account={account} />
             <OptionList title={t.profile.privacyPolicies} options={policyOptions} />
             <button
               type="button"

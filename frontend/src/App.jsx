@@ -21,6 +21,7 @@ import TicketPage from './pages/help/TicketPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import LanguagePage from './pages/auth/LanguagePage.jsx'
 import LoginPage from './pages/auth/LoginPage.jsx'
+import GoogleLinkPage from './pages/auth/GoogleLinkPage.jsx'
 import LoginPhonePage from './pages/auth/LoginPhonePage.jsx'
 import RolePage from './pages/auth/RolePage.jsx'
 import SignupDonePage from './pages/auth/SignupDonePage.jsx'
@@ -127,6 +128,7 @@ const router = createBrowserRouter([
       { path: '/language', element: <LanguagePage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/login/phone', element: <LoginPhonePage /> },
+      { path: '/login/google', element: <GoogleLinkPage /> },
       { path: '/signup', element: <RolePage /> },
       { path: '/signup/done', element: <SignupDonePage /> },
       { path: '/signup/:role', element: <SignupFormPage /> },

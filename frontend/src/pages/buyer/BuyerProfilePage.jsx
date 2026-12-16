@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Bell, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText, Globe, Heart, LogOut, MapPin, Pencil, Phone, ReceiptIndianRupee, Settings, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import CropCard from '../../components/CropCard.jsx'
-import { DetailsForm, PhotoPicker } from '../../components/ProfileParts.jsx'
+import { DetailsForm, GoogleCard, PhotoPicker } from '../../components/ProfileParts.jsx'
 import { signOut } from '../../lib/account.js'
 import { contactCredits, useSaved } from '../../lib/buyer.js'
 import { useInterests } from '../../lib/interests.js'
@@ -211,6 +211,7 @@ function SettingsTab({ t, account }) {
           right={unread > 0 && <span className="shrink-0 rounded-full bg-red-500 px-2.5 py-0.5 text-xs font-bold text-white">{t.notes.unreadCount(unread)}</span>}
         />
       </Link>
+      <GoogleCard t={t} account={account} />
       <Link to="/privacy" className={linkRow}>
         <RowContent icon={ShieldCheck} color="bg-primary-soft text-primary" title={text.privacy} text={text.privacyText} />
       </Link>

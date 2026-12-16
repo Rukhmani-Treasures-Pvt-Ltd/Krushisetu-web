@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Camera, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Link } from 'react-router'
-import { removeProfilePhoto, saveProfile, saveProfilePhoto } from '../lib/account.js'
+import { linkGoogle, removeProfilePhoto, saveProfile, saveProfilePhoto, unlinkGoogle } from '../lib/account.js'
+import { googleErrorKey, useGoogleClientId } from '../lib/google.js'
 import { compressPhoto, isPhoto } from '../lib/images.js'
 import { stateOptions } from '../lib/indianStates.js'
 import { setLanguage, siteLanguages, storedLanguage } from '../lib/language.js'
 import { changePlace } from '../lib/places.js'
 import Avatar from './Avatar.jsx'
+import GoogleButton, { GoogleIcon } from './GoogleButton.jsx'
 import PlaceSelect from './PlaceSelect.jsx'
 
 // Pieces shared by the farmer and buyer profile pages.
@@ -46,6 +48,71 @@ export function OptionList({ title, options }) {
           )
         })}
       </ul>
+    </section>
+  )
+}
+
+// Sign in with Google: link a Google account (then no OTP is needed to log in), or unlink it.
+// Hidden when Google sign-in is not set up and nothing is linked.
+export function GoogleCard({ t, account }) {
+  const text = t.google
+  const clientId = useGoogleClientId()
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState(null) // { ok, text }
+
+  async function run(action, done) {
+    setBusy(true)
+    setNote(null)
+    try {
+      await action()
+      setNote({ ok: true, text: done })
+    } catch (problem) {
+      setNote({ ok: false, text: text.errors[googleErrorKey(problem)] ?? text.errors.server })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!clientId && !account.googleEmail) return null
+  return (
+    <section className={`${card} p-5 text-left`} aria-labelledby="google-card-title">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#f4f6f4]">
+          <GoogleIcon />
+        </span>
+        <div className="min-w-0">
+          <h2 id="google-card-title" className="font-semibold text-foreground">
+            {text.card.title}
+          </h2>
+          <p className="mt-0.5 text-sm break-words text-muted">{account.googleEmail ? text.card.linked(account.googleEmail) : text.card.notLinked}</p>
+        </div>
+      </div>
+      {account.googleEmail ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => run(unlinkGoogle, text.card.unlinked)}
+          className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-full border-2 border-card-line text-sm font-medium text-foreground transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+        >
+          {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
+          {text.card.unlink}
+        </button>
+      ) : (
+        clientId && (
+          <div className="mt-4">
+            <GoogleButton
+              clientId={clientId}
+              onCredential={(credential) => run(() => linkGoogle(credential), text.card.done)}
+              onError={() => setNote({ ok: false, text: text.errors.script })}
+            />
+          </div>
+        )
+      )}
+      {note && (
+        <p role={note.ok ? 'status' : 'alert'} className={`mt-3 text-sm ${note.ok ? 'text-primary' : 'text-red-600'}`}>
+          {note.text}
+        </p>
+      )}
     </section>
   )
 }
