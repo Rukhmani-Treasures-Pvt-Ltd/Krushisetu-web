@@ -109,7 +109,8 @@ Run the tests with `python manage.py test accounts`.
 | `GET /api/listings/<id>/buyers/` | owner | buyers who got the number from this listing: name, district, state, photo, `contactedAt`. Never their phone number |
 
 - The farmer's phone number is never in a listing response.
-- Photos must be JPEG, PNG or WebP, under 5 MB. The server re-saves each one as a JPEG of at most 1280 px, which also strips GPS data from the camera.
+- Photos can be JPEG, PNG, WebP, AVIF, GIF, BMP, TIFF or HEIC/HEIF (through `pillow-heif`), under 5 MB (`core/photos.py`). The browser shrinks them to WebP first where it can; formats it can't open are sent as they are. The server converts every photo to a WebP of at most 1280 px and keeps only that file. The uploaded file is never saved, and re-saving strips the camera's EXIF data, including GPS. The same applies to profile photos and blog covers.
+- Photos saved before the WebP change: `python manage.py convert_photos_to_webp` converts them (listing, profile and cover photos) and deletes the old files; `--dry-run` only lists them. Files that are already WebP are skipped, so it is safe to run again (for example once on the live server).
 - In development, Django serves the photos from `backend/media/` (gitignored). Production needs cloud storage or the web server to serve them.
 - New listings go live straight away. Staff can hide or reject them in Django admin (**Crop listings**). When a farmer edits a rejected listing, it goes live again.
 - Errors: `photo_count`, `photo_invalid`, `photo_too_large`, `listing_not_active`.

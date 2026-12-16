@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Camera, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Link } from 'react-router'
 import { removeProfilePhoto, saveProfile, saveProfilePhoto } from '../lib/account.js'
-import { compressPhoto } from '../lib/images.js'
+import { compressPhoto, isPhoto } from '../lib/images.js'
 import { stateOptions } from '../lib/indianStates.js'
 import { setLanguage, siteLanguages, storedLanguage } from '../lib/language.js'
 import { changePlace } from '../lib/places.js'
@@ -56,7 +56,7 @@ export function PhotoPicker({ t, account }) {
 
   async function choose(file) {
     if (!file) return
-    if (!file.type.startsWith('image/')) return setError('choosePhoto')
+    if (!isPhoto(file)) return setError('choosePhoto')
     setBusy(true)
     setError(null)
     try {
@@ -81,7 +81,7 @@ export function PhotoPicker({ t, account }) {
           <span className="sr-only">{t.profile.changePhoto}</span>
           <input
             type="file"
-            accept="image/*"
+            accept="image/*,.heic,.heif"
             disabled={busy}
             onChange={(event) => {
               choose(event.target.files[0])

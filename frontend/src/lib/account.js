@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { api, clearTokens, getTokens, onSessionExpired, setTokens } from './api.js'
+import { uploadName } from './images.js'
 
 // The signed-in farmer or buyer. Everything lives on the Django API (/api/auth/me/, including the
 // profile photo and contact credits); this file keeps a copy in the browser so pages can read the
@@ -115,10 +116,10 @@ export async function saveProfile(details) {
   return user
 }
 
-// Uploads a new profile photo (a JPEG blob). Throws ApiError.
+// Uploads a new profile photo (the server saves it as WebP). Throws ApiError.
 export async function saveProfilePhoto(blob) {
   const form = new FormData()
-  form.append('photo', blob, 'photo.jpg')
+  form.append('photo', blob, uploadName(blob, 'photo'))
   updateAccount(await api('/auth/me/photo/', { method: 'PUT', body: form }))
 }
 

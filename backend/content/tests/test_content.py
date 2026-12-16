@@ -121,7 +121,7 @@ class ContentTests(TestCase):
         url = reverse('adminpanel:article-cover', args=[post['id']])
         data = self.client.post(url, {'image': jpeg()}, format='multipart').data
         first = Article.objects.get(pk=post['id']).cover
-        self.assertTrue(data['image'].endswith('.jpg'))
+        self.assertTrue(data['image'].endswith('.webp'))
         self.assertEqual(Image.open(first.path).size, (1600, 800))
         self.client.post(url, {'image': jpeg(800, 400)}, format='multipart')
         self.assertFalse(Path(first.path).exists())  # the old file is deleted

@@ -1,6 +1,7 @@
 // Content Management (blog posts and FAQs): their fields, and saving them to the server
 // (/api/admin/content/articles/ and /api/admin/content/faqs/). The list page and the editor
 // page are both driven by these definitions.
+import { uploadName } from '../../lib/images.js'
 import { confirmAction } from './confirm.js'
 import { problem, refresh, send } from './server.js'
 import { toast } from './toast.js'
@@ -76,7 +77,7 @@ export async function saveContent(type, form, id) {
     try {
       if (form.image && typeof form.image === 'object') {
         const upload = new FormData()
-        upload.append('image', form.image.blob, 'cover.jpg')
+        upload.append('image', form.image.blob, uploadName(form.image.blob, 'cover'))
         record = await send(`${def.path}${record.id}/cover/`, upload)
       } else if (!form.image && record.image) {
         record = await send(`${def.path}${record.id}/cover/`, undefined, 'DELETE')

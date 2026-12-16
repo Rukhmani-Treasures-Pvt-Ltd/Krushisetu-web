@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, LoaderCircle, LocateFixed, Sparkles, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ImageIcon, LoaderCircle, LocateFixed, Sparkles, Upload, X } from 'lucide-react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { deliveryOptions, findUnit, grades, sellCategories, units } from '../../data/sellOptions.js'
 import { publishListing, suggestPrice, useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
-import { compressPhoto } from '../../lib/images.js'
+import { compressPhoto, isPhoto } from '../../lib/images.js'
 
 const STEPS = 6
 const MAX_PHOTOS = 5
-// `photos` items are { id, url } (already uploaded) or { blob, url } (new, not uploaded yet).
+// `photos` items are { id, url } (already uploaded) or { blob, url } (new, not uploaded yet; url is null
+// when this browser can't show the format, e.g. HEIC). The server saves every photo as WebP.
 const emptyDraft = {
   photos: [],
   category: '',
@@ -82,7 +83,7 @@ function PhotosStep({ t, photos, setPhotos }) {
 
   async function add(fileList) {
     const files = [...fileList]
-    const images = files.filter((file) => file.type.startsWith('image/'))
+    const images = files.filter(isPhoto)
     const room = MAX_PHOTOS - photos.length
     setError(images.length < files.length ? 'onlyPhotos' : images.length > room ? 'maxPhotos' : null)
     if (!images.length || room <= 0) return
@@ -102,8 +103,15 @@ function PhotosStep({ t, photos, setPhotos }) {
       <StepHeading title={t.sell.photosTitle} text={t.sell.photosText} />
       <div className="flex flex-wrap justify-center gap-4">
         {photos.map((photo, i) => (
-          <div key={photo.id ?? photo.url.slice(-40) + i} className="relative size-36 animate-pop overflow-hidden rounded-3xl shadow-md">
-            <img src={photo.url} alt={t.sell.photoAlt(i + 1)} className="size-full object-cover" />
+          <div key={photo.id ?? (photo.url?.slice(-40) ?? photo.blob.name) + i} className="relative size-36 animate-pop overflow-hidden rounded-3xl shadow-md">
+            {photo.url ? (
+              <img src={photo.url} alt={t.sell.photoAlt(i + 1)} className="size-full object-cover" />
+            ) : (
+              <div className="flex size-full flex-col items-center justify-center gap-1 bg-primary-soft/50 text-sm font-semibold text-primary">
+                <ImageIcon className="size-8" aria-hidden="true" />
+                {t.sell.photoAlt(i + 1)}
+              </div>
+            )}
             {i === 0 && <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white">{t.sell.cover}</span>}
             <button
               type="button"
@@ -134,7 +142,7 @@ function PhotosStep({ t, photos, setPhotos }) {
             {busy ? t.sell.adding : t.sell.addPhoto}
             <input
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               multiple
               disabled={busy}
               onChange={(event) => {

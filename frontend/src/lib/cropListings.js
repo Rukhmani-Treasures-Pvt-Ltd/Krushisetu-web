@@ -3,6 +3,7 @@ import { categories } from '../data/categories.js'
 import { findCategory, findUnit, listingTitle } from '../data/sellOptions.js'
 import { useAccount } from './account.js'
 import { api } from './api.js'
+import { uploadName } from './images.js'
 
 
 let state = {
@@ -155,7 +156,7 @@ export async function publishListing(draft, original) {
   }
   form.append('negotiable', draft.negotiable ? 'true' : 'false')
   form.append('photoOrder', JSON.stringify(draft.photos.map((photo) => (photo.blob ? 'new' : String(photo.id)))))
-  draft.photos.forEach((photo, i) => photo.blob && form.append('newPhotos', photo.blob, `photo-${i + 1}.jpg`))
+  draft.photos.forEach((photo, i) => photo.blob && form.append('newPhotos', photo.blob, uploadName(photo.blob, `photo-${i + 1}`)))
 
   const saved = await api(original ? `/listings/${original.id}/` : '/listings/', { method: original ? 'PATCH' : 'POST', body: form })
   const listing = fromApi(saved)

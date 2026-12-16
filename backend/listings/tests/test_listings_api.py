@@ -2,6 +2,7 @@ import json
 import shutil
 import tempfile
 from io import BytesIO
+from pathlib import Path
 
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -89,13 +90,21 @@ class ListingApiTests(TestCase):
         self.assertNotIn('9876500001', body)
         self.assertIn('"quantity":50.0', body)
 
-    def test_photos_are_resized_to_jpeg(self):
+    def test_photos_are_resized_to_webp(self):
         response = self.create(newPhotos=[image_file('big.png', size=(3000, 1000), fmt='PNG')], photos=0)
         self.assertEqual(response.status_code, 201, response.data)
         photo = ListingPhoto.objects.get()
         with Image.open(photo.image.path) as image:
-            self.assertEqual(image.format, 'JPEG')
+            self.assertEqual(image.format, 'WEBP')
             self.assertEqual(max(image.size), 1280)
+
+    def test_only_the_webp_files_are_stored(self):
+        uploads = [image_file('a.png', fmt='PNG'), image_file('b.gif', fmt='GIF'), image_file('c.tiff', size=(800, 600), fmt='TIFF'), image_file('d.bmp', size=(800, 600), fmt='BMP')]
+        response = self.create(newPhotos=uploads, photos=0)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertTrue(all(photo['url'].endswith('.webp') for photo in response.data['photos']))
+        folder = Path(ListingPhoto.objects.first().image.path).parent
+        self.assertEqual(sorted(path.suffix for path in folder.iterdir()), ['.webp'] * 4)
 
     def test_buyer_cannot_sell(self):
         self.assertEqual(self.create(user=self.buyer).status_code, 403)
