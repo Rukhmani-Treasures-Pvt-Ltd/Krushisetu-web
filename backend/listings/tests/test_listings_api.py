@@ -215,12 +215,15 @@ class ListingApiTests(TestCase):
         kept, dropped = first['photos'][1]['id'], first['photos'][0]['id']
         response = self.client.patch(
             url,
-            {'price': '3000', 'unit': 'ton', 'photoOrder': json.dumps(['new', kept]), 'newPhotos': [image_file()]},
+            {'price': '3000', 'unit': 'ton', 'priceUnit': 'ton', 'photoOrder': json.dumps(['new', kept]), 'newPhotos': [image_file()]},
             format='multipart',
         )
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['price'], 3000)
         self.assertEqual(response.data['pricePerQuintal'], 300)
+        # The quantity unit alone does not change what the price is for.
+        response = self.client.patch(url, {'unit': 'kg'}, format='multipart')
+        self.assertEqual((response.data['unit'], response.data['priceUnit'], response.data['pricePerQuintal']), ('kg', 'ton', 300))
         self.assertEqual([photo['id'] for photo in response.data['photos']][1], kept)
         self.assertFalse(ListingPhoto.objects.filter(id=dropped).exists())
 
@@ -267,6 +270,51 @@ class ListingApiTests(TestCase):
         self.login(self.buyer)
         response = self.client.post(url)
         self.assertEqual(response.data, {'views': 2, 'counted': True})
+
+    def test_price_unit_is_chosen_separately_from_the_quantity_unit(self):
+        response = self.create(quantity='50', unit='quintal', price='30', priceUnit='kg')
+        self.assertEqual(response.status_code, 201, response.data)
+        data = response.data
+        self.assertEqual((data['quantity'], data['unit'], data['price'], data['priceUnit']), (50, 'quintal', 30, 'kg'))
+        self.assertEqual((data['pricePerQuintal'], data['pricePerPiece']), (3000, None))
+        same = self.create(user=self.other, unit='kg').data  # no priceUnit: the quantity unit
+        self.assertEqual(same['priceUnit'], 'kg')
+
+    def test_piece_and_dozen_prices(self):
+        coconut = self.create(category='fruits', variety='Coconut', quantity='2000', unit='piece', price='25', priceUnit='piece').data
+        banana = self.create(user=self.other, category='fruits', variety='Banana', quantity='40', unit='quintal', price='60', priceUnit='dozen').data
+        self.assertEqual((coconut['pricePerQuintal'], coconut['pricePerPiece']), (None, 25))
+        self.assertEqual((banana['pricePerQuintal'], banana['pricePerPiece']), (None, 5))
+        wheat = self.create(user=self.other, price='2600').data
+
+        # Sorting by price: weight prices first (per quintal), then piece and dozen prices (per piece).
+        url = reverse('listings:list')
+        low = [item['id'] for item in self.client.get(url, {'sort': 'price-low'}).data['results']]
+        high = [item['id'] for item in self.client.get(url, {'sort': 'price-high'}).data['results']]
+        self.assertEqual(low, [wheat['id'], banana['id'], coconut['id']])
+        self.assertEqual(high, [wheat['id'], coconut['id'], banana['id']])
+
+        # The price hint compares piece prices with piece prices only, in the unit asked for.
+        self.login(self.farmer)
+        hint = self.client.get(reverse('listings:price-hint'), {'category': 'fruits', 'variety': 'Banana', 'unit': 'dozen'}).data
+        self.assertEqual(hint, {'count': 1, 'low': 60, 'high': 60, 'average': 60})
+        hint = self.client.get(reverse('listings:price-hint'), {'category': 'fruits', 'variety': 'Banana', 'unit': 'kg'}).data
+        self.assertEqual(hint, {'count': 0})
+
+    def test_place_is_taluka_district_and_state_never_the_village(self):
+        User.objects.filter(pk=self.farmer.pk).update(taluka='Sanwer', village='Palasia', location='Palasia, Sanwer')
+        self.farmer.refresh_from_db()
+        data = self.create(location='Palasia village, Sanwer').data  # old clients' free text is ignored
+        self.assertEqual((data['state'], data['district'], data['taluka']), ('Madhya Pradesh', 'Indore', 'Sanwer'))
+        self.assertEqual(data['location'], 'Sanwer, Indore, Madhya Pradesh')
+        self.assertNotIn('Palasia', json.dumps(data, default=str))
+
+        url = reverse('listings:detail', args=[data['id']])
+        moved = self.client.patch(url, {'state': 'Maharashtra', 'district': 'Nashik', 'taluka': 'Niphad'}, format='multipart').data
+        self.assertEqual(moved['location'], 'Niphad, Nashik, Maharashtra')
+        moved = self.client.patch(url, {'district': 'Pune'}, format='multipart').data  # a new district clears the taluka
+        self.assertEqual((moved['taluka'], moved['location']), ('', 'Pune, Maharashtra'))
+        self.assertEqual(self.client.patch(url, {'state': 'Atlantis'}, format='multipart').status_code, 400)
 
     def test_price_hint(self):
         self.create(price='2600')

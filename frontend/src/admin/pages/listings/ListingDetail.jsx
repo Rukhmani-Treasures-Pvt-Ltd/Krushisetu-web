@@ -60,6 +60,8 @@ export default function ListingDetail() {
 
   const { listing, unlocks, activity } = data
   const unit = unitLabel(listing.unit)
+  const priceUnit = unitLabel(listing.priceUnit ?? listing.unit)
+  const perBase = listing.pricePerQuintal != null ? `${inr(listing.pricePerQuintal)} per quintal` : `${inr(listing.pricePerPiece)} per piece`
   const boosted = isBoosted(listing)
 
   return (
@@ -105,7 +107,7 @@ export default function ListingDetail() {
 
       <StatGrid>
         <StatCard label="Status" value={<StatusBadge status={listing.status} label={listingStatusLabels[listing.status]} />} icon={Sprout} />
-        <StatCard label="Price" value={`${inr(listing.price)}/${unit}`} icon={Sprout} tone="teal" hint={`${inr(listing.pricePerQuintal)} per quintal`} />
+        <StatCard label="Price" value={`${inr(listing.price)}/${priceUnit}`} icon={Sprout} tone="teal" hint={perBase} />
         <StatCard label="Views" value={fmt(listing.views)} icon={Eye} tone="blue" />
         <StatCard label="Contacts" value={fmt(listing.contacts)} icon={Handshake} tone="violet" hint="buyers who got the number here" />
       </StatGrid>
@@ -129,9 +131,10 @@ export default function ListingDetail() {
                 ['Variety', listing.variety],
                 ['Grade', listing.grade],
                 ['Quantity', `${fmt(listing.quantity)} ${unit}`],
-                ['Price', `${inr(listing.price)}/${unit}`],
+                ['Price', `${inr(listing.price)}/${priceUnit}`],
                 ['Negotiable', listing.negotiable ? 'Yes' : 'No'],
                 ['Delivery', deliveryLabels[listing.delivery]],
+                ['Taluka', listing.taluka || '—'],
                 ['District', listing.district],
                 ['State', listing.state],
                 ['Location', listing.location],

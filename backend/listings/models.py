@@ -46,9 +46,13 @@ class Listing(models.Model):
         QUINTAL = 'quintal', 'Quintal'
         KG = 'kg', 'Kg'
         TON = 'ton', 'Ton'
+        PIECE = 'piece', 'Piece'
+        DOZEN = 'dozen', 'Dozen'
 
-    # How many of each unit make one quintal.
+    # Weight units: how many of each make one quintal. Prices per weight are compared per quintal.
     PER_QUINTAL = {'quintal': Decimal(1), 'kg': Decimal(100), 'ton': Decimal('0.1')}
+    # Count units: how many pieces each is. Prices per piece or dozen are compared per piece.
+    PIECES = {'piece': Decimal(1), 'dozen': Decimal(12)}
 
     class Delivery(models.TextChoices):
         PICKUP = 'pickup', 'Pickup only'
@@ -68,15 +72,22 @@ class Listing(models.Model):
     variety = models.CharField(max_length=60)
     grade = models.CharField(max_length=10, choices=Grade.choices)
     quantity = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
-    unit = models.CharField(max_length=10, choices=Unit.choices, default=Unit.QUINTAL)
-    price = models.DecimalField('price (₹ per unit)', max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
-    # Kept in step with price and unit, so listings sold per kg and per quintal sort together.
-    price_per_quintal = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    unit = models.CharField('quantity unit', max_length=10, choices=Unit.choices, default=Unit.QUINTAL)
+    price = models.DecimalField('price (₹ per price unit)', max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    # The farmer picks it on the price step, separately from the quantity unit (e.g. 50 quintal at ₹30 per kg).
+    # Empty when saving means "same as the quantity unit".
+    price_unit = models.CharField(max_length=10, choices=Unit.choices, blank=True)
+    # Kept in step with price and price unit, so listings priced per kg and per quintal sort together.
+    # Only one is set: per quintal for weight units, per piece for piece and dozen.
+    price_per_quintal = models.DecimalField(max_digits=14, decimal_places=2, null=True, editable=False)
+    price_per_piece = models.DecimalField(max_digits=14, decimal_places=4, null=True, editable=False)
     negotiable = models.BooleanField(default=True)
+    # "Taluka, District, State" (place_text), shown to buyers. Never the village.
     location = models.CharField(max_length=120)
-    # Copied from the farmer's profile when the listing is made, for filtering by place.
+    # Chosen on the sell form (filled in from the farmer's profile), for filtering by place.
     state = models.CharField(max_length=50, choices=STATE_CHOICES, blank=True)
     district = models.CharField(max_length=60, blank=True)
+    taluka = models.CharField(max_length=60, blank=True)
     delivery = models.CharField(max_length=10, choices=Delivery.choices)
     description = models.TextField(max_length=500, blank=True)
 
@@ -99,10 +110,35 @@ class Listing(models.Model):
 
     def save(self, *args, **kwargs):
         self.group = self.GROUPS.get(self.category, '')
-        self.price_per_quintal = (Decimal(self.price) * self.PER_QUINTAL[self.unit]).quantize(Decimal('0.01'))
+        self.price_unit = self.price_unit or self.unit
+        price = Decimal(self.price)
+        if self.price_unit in self.PER_QUINTAL:
+            self.price_per_quintal, self.price_per_piece = (price * self.PER_QUINTAL[self.price_unit]).quantize(Decimal('0.01')), None
+        else:
+            self.price_per_quintal, self.price_per_piece = None, (price / self.PIECES[self.price_unit]).quantize(Decimal('0.0001'))
         if kwargs.get('update_fields') is not None:
-            kwargs['update_fields'] = {*kwargs['update_fields'], 'group', 'price_per_quintal', 'updated_at'}
+            kwargs['update_fields'] = {*kwargs['update_fields'], 'group', 'price_unit', 'price_per_quintal', 'price_per_piece', 'updated_at'}
         super().save(*args, **kwargs)
+
+    @staticmethod
+    def place_text(taluka, district, state):
+        """What buyers see as the listing's place: taluka, district and state (never the village)."""
+        return ', '.join(part.strip() for part in (taluka, district, state) if part and part.strip())
+
+    @classmethod
+    def basis(cls, unit):
+        """'weight' (compared per quintal) or 'count' (compared per piece)."""
+        return 'weight' if unit in cls.PER_QUINTAL else 'count'
+
+    @classmethod
+    def in_unit(cls, base, unit):
+        """A price per quintal (weight units) or per piece (piece, dozen) as a price per `unit`."""
+        return Decimal(base) / cls.PER_QUINTAL[unit] if unit in cls.PER_QUINTAL else Decimal(base) * cls.PIECES[unit]
+
+    @property
+    def base_price(self):
+        """The price per quintal, or per piece for piece and dozen prices: comparable with other listings of the same basis."""
+        return self.price_per_quintal if self.price_per_quintal is not None else self.price_per_piece
 
     @property
     def title(self):

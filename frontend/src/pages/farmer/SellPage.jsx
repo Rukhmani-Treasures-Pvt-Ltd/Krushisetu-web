@@ -1,10 +1,13 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, ImageIcon, LoaderCircle, LocateFixed, Sparkles, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ImageIcon, LoaderCircle, LocateFixed, Sparkles, Upload, X } from 'lucide-react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { deliveryOptions, findUnit, grades, sellCategories, units } from '../../data/sellOptions.js'
+import PlaceSelect from '../../components/PlaceSelect.jsx'
+import { deliveryOptions, findUnit, grades, sellCategories, units, unitsIn } from '../../data/sellOptions.js'
 import { publishListing, suggestPrice, useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
 import { compressPhoto, isPhoto } from '../../lib/images.js'
+import { stateOptions } from '../../lib/indianStates.js'
+import { changePlace } from '../../lib/places.js'
 
 const STEPS = 6
 const MAX_PHOTOS = 5
@@ -18,8 +21,13 @@ const emptyDraft = {
   quantity: '',
   unit: 'quintal',
   price: '',
+  // What the price is for; empty until the farmer picks one, and then it follows the quantity unit.
+  priceUnit: '',
   negotiable: true,
-  location: '',
+  // Where the crop is, filled in from the farmer's profile. Buyers see taluka, district and state, never the village.
+  state: '',
+  district: '',
+  taluka: '',
   delivery: '',
   description: '',
 }
@@ -31,7 +39,7 @@ const stepDone = [
   (draft) => Boolean(draft.variety.trim() && draft.grade),
   (draft) => Number(draft.quantity) > 0,
   (draft) => Number(draft.price) > 0,
-  (draft) => Boolean(draft.location.trim() && draft.delivery),
+  (draft) => Boolean(draft.state && draft.district.trim() && draft.delivery),
 ]
 
 const input =
@@ -59,13 +67,19 @@ const fromListing = (listing) => ({
   quantity: String(listing.quantity),
   unit: listing.unit,
   price: String(listing.price),
+  priceUnit: listing.priceUnit ?? listing.unit,
   negotiable: listing.negotiable,
-  location: listing.location,
+  state: listing.state ?? '',
+  district: listing.district ?? '',
+  taluka: listing.taluka ?? '',
   delivery: listing.delivery,
   description: listing.description,
 })
 
 const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
+// The place from the farmer's profile (no village).
+const profilePlace = (account) => ({ state: account.state ?? '', district: account.district ?? '', taluka: account.taluka ?? '' })
+const priceUnitOf = (draft) => draft.priceUnit || draft.unit
 
 function StepHeading({ title, text }) {
   return (
@@ -252,20 +266,45 @@ function QuantityStep({ t, draft, update }) {
 function PriceStep({ t, draft, update, editId }) {
   const [hint, setHint] = useState(undefined)
   const [checking, setChecking] = useState(false)
-  const unit = t.units[findUnit(draft.unit).id]
-  const total = Number(draft.price) * Number(draft.quantity)
+  const priceUnitId = findUnit(priceUnitOf(draft)).id
+  const unit = t.units[priceUnitId]
+  const quantityUnit = t.units[findUnit(draft.unit).id]
+  // The total only when the quantity can be counted in the price unit (both weights, or both pieces).
+  const perQuantityUnit = unitsIn(draft.unit, priceUnitId)
+  const total = perQuantityUnit === null ? 0 : Number(draft.price) * Number(draft.quantity) * perQuantityUnit
 
   async function suggest() {
     setChecking(true)
-    const result = await suggestPrice(draft, editId)
+    const result = await suggestPrice({ ...draft, unit: priceUnitId }, editId)
     setChecking(false)
     setHint(result)
     if (result?.count) update({ price: String(result.average) })
   }
 
+  function choosePriceUnit(id) {
+    if (id === priceUnitId) return
+    update({ priceUnit: id })
+    setHint(undefined) // the hint was for the other unit
+  }
+
   return (
     <>
       <StepHeading title={t.sell.priceTitle} text={t.sell.pricePer(unit)} />
+      <fieldset className="mb-5">
+        <legend className={label}>{t.sell.priceUnit}</legend>
+        <div className="flex flex-wrap gap-2">
+          {units.map(({ id }) => {
+            const selected = id === priceUnitId
+            return (
+              <label key={id} className={`h-11 rounded-full px-4 text-sm font-medium text-foreground ${choice(selected)}`}>
+                <input type="radio" name="price-unit" value={id} checked={selected} onChange={() => choosePriceUnit(id)} className="sr-only" />
+                {selected && <Check className="mr-1.5 size-4 animate-pop text-primary" aria-hidden="true" />}
+                {t.units[id]}
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
       <div className="relative">
         <span className="pointer-events-none absolute top-1/2 left-6 -translate-y-1/2 text-2xl text-muted">₹</span>
         <input
@@ -297,7 +336,7 @@ function PriceStep({ t, draft, update, editId }) {
 
       {total > 0 && (
         <p className="mt-6 text-center text-sm text-muted">
-          {t.sell.totalValue} <strong className="text-foreground">{t.sell.totalFor(rupees(Math.round(total)), draft.quantity, unit)}</strong>
+          {t.sell.totalValue} <strong className="text-foreground">{t.sell.totalFor(rupees(Math.round(total)), draft.quantity, quantityUnit)}</strong>
         </p>
       )}
 
@@ -321,34 +360,61 @@ function PriceStep({ t, draft, update, editId }) {
 }
 
 function LocationStep({ t, draft, update, account }) {
-  const registered = [account.village, account.taluka, account.district, account.state].filter(Boolean).join(', ')
+  const mine = profilePlace(account)
+  const isMine = mine.state === draft.state && mine.district === draft.district && mine.taluka === draft.taluka
+  // Changing the state empties the district and taluka, and a new district empties the taluka.
+  const setPlace = (level) => (value) => update(changePlace({ state: draft.state, district: draft.district, taluka: draft.taluka }, level, value))
 
   return (
     <>
       <StepHeading title={t.sell.locationTitle} text={t.sell.locationText} />
-      <label htmlFor="pickup" className={label}>
-        {t.sell.pickupLabel}
-      </label>
-      <div className="flex gap-3">
-        <input
-          id="pickup"
-          value={draft.location}
-          onChange={(event) => update({ location: event.target.value })}
-          placeholder={t.sell.pickupPlaceholder}
-          maxLength={120}
-          className={input}
-        />
-        <button
-          type="button"
-          aria-label={t.sell.useRegistered}
-          title={t.sell.useRegistered}
-          disabled={!registered}
-          onClick={() => update({ location: registered })}
-          className="grid size-14 shrink-0 place-items-center rounded-full border-2 border-primary/20 bg-white text-foreground transition hover:border-primary hover:text-primary disabled:opacity-40"
-        >
-          <LocateFixed className="size-5" aria-hidden="true" />
-        </button>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span className="text-sm font-medium text-foreground">{t.sell.pickupLabel}</span>
+        {!isMine && mine.district && (
+          <button type="button" onClick={() => update(mine)} className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+            <LocateFixed className="size-4" aria-hidden="true" />
+            {t.sell.useRegistered}
+          </button>
+        )}
       </div>
+      <div className="space-y-3">
+        <div className="relative">
+          <label htmlFor="sell-state" className="sr-only">
+            {t.form.state}
+          </label>
+          <select
+            id="sell-state"
+            value={draft.state}
+            onChange={(event) => setPlace('state')(event.target.value)}
+            className={`${input} cursor-pointer appearance-none pr-12 ${draft.state ? '' : 'text-muted'}`}
+          >
+            <option value="" disabled>
+              {t.form.statePlaceholder}
+            </option>
+            {stateOptions(t).map(({ value, label: name }) => (
+              <option key={value} value={value} className="text-foreground">
+                {name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute top-1/2 right-5 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="sell-district" className="mb-1 block pl-5 text-xs text-muted">
+              {t.form.district}
+            </label>
+            <PlaceSelect id="sell-district" level="district" place={draft} onChange={setPlace('district')} required chevron className={input} />
+          </div>
+          <div>
+            <label htmlFor="sell-taluka" className="mb-1 block pl-5 text-xs text-muted">
+              {t.form.taluka}
+            </label>
+            <PlaceSelect id="sell-taluka" level="taluka" place={draft} onChange={setPlace('taluka')} chevron className={input} />
+          </div>
+        </div>
+      </div>
+      <p className="mt-2 pl-5 text-xs text-muted">{t.sell.placeNote}</p>
 
       <fieldset className="mt-6">
         <legend className={label}>{t.sell.deliveryLabel}</legend>
@@ -406,7 +472,7 @@ function SellForm({ account, original }) {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const [draft, setDraft] = useState(() => (original ? fromListing(original) : emptyDraft))
+  const [draft, setDraft] = useState(() => (original ? fromListing(original) : { ...emptyDraft, ...profilePlace(account) }))
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(null) // a key of t.sell.errors
 

@@ -151,9 +151,11 @@ function remember(listing) {
 // { id, url } (already on the server) or { blob, url } (new). Returns the listing; throws ApiError.
 export async function publishListing(draft, original) {
   const form = new FormData()
-  for (const key of ['category', 'variety', 'grade', 'quantity', 'unit', 'price', 'location', 'delivery', 'description']) {
-    form.append(key, String(draft[key]).trim())
+  for (const key of ['category', 'variety', 'grade', 'quantity', 'unit', 'price', 'state', 'district', 'taluka', 'delivery', 'description']) {
+    form.append(key, String(draft[key] ?? '').trim())
   }
+  // What the price is for (chosen on the price step); by default the quantity unit.
+  form.append('priceUnit', draft.priceUnit || draft.unit)
   form.append('negotiable', draft.negotiable ? 'true' : 'false')
   form.append('photoOrder', JSON.stringify(draft.photos.map((photo) => (photo.blob ? 'new' : String(photo.id)))))
   draft.photos.forEach((photo, i) => photo.blob && form.append('newPhotos', photo.blob, uploadName(photo.blob, `photo-${i + 1}`)))
@@ -211,6 +213,7 @@ export async function suggestPrice({ category, variety, unit }, excludeId) {
 export function toCardListing(listing) {
   const category = findCategory(listing.category)
   const unit = findUnit(listing.unit)
+  const priceUnit = findUnit(listing.priceUnit ?? listing.unit)
   return {
     id: listing.id,
     name: listingTitle(listing),
@@ -220,7 +223,9 @@ export function toCardListing(listing) {
     grade: listing.grade,
     price: listing.price,
     unit: unit.label,
+    // unitId: the quantity's unit; priceUnitId: what the price is for (they can differ: 50 quintal at ₹30/kg).
     unitId: unit.id,
+    priceUnitId: priceUnit.id,
     pricePerQuintal: listing.pricePerQuintal,
     quantity: listing.quantity,
     location: listing.location,

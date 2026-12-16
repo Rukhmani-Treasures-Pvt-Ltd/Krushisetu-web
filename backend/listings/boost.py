@@ -31,11 +31,12 @@ def relevance_factor(match, browsing):
     return min(1.0, match / 40)
 
 
-def price_factor(price_per_quintal, average):
-    """Compare with the average price of the same crop. Unknown market (too few listings): 1.0."""
-    if average is None or average <= 0:
+def price_factor(base_price, average):
+    """Compare with the average price of the same crop, priced the same way (per quintal, or per piece).
+    Unknown market (too few listings): 1.0."""
+    if average is None or average <= 0 or base_price is None:
         return 1.0
-    above = float(price_per_quintal) / float(average) - 1
+    above = float(base_price) / float(average) - 1
     if above <= settings.BOOST_PRICE_FAIR:
         return 1.0
     if above <= settings.BOOST_PRICE_HIGH:
@@ -49,17 +50,20 @@ def quality_factor(listing):
 
 
 def market_averages(listings):
-    """{listing id: (average price per quintal of the OTHER active listings of the same crop, how many)}.
-    One query for all the given (boosted) listings; the average is None with fewer than BOOST_MARKET_MIN."""
+    """{listing id: (average price of the OTHER active listings of the same crop, how many)}.
+    Prices are compared the same way as the listing's: per quintal for weight prices, per piece for piece
+    and dozen prices. One query for all the given (boosted) listings; the average is None with fewer
+    than BOOST_MARKET_MIN."""
     from .models import Listing
 
     if not listings:
         return {}
-    crop_of = {listing.id: (listing.category, item_key(listing.category, listing.variety)) for listing in listings}
-    prices = defaultdict(list)  # (category, item) -> [(id, price per quintal)]
+    crop_of = {listing.id: (listing.category, item_key(listing.category, listing.variety), listing.price_per_quintal is None) for listing in listings}
+    prices = defaultdict(list)  # (category, item, per piece?) -> [(id, price per quintal or per piece)]
     rows = Listing.objects.filter(status=Listing.Status.ACTIVE, category__in={crop[0] for crop in crop_of.values()})
-    for pk, category, variety, price in rows.values_list('id', 'category', 'variety', 'price_per_quintal').iterator():
-        prices[(category, item_key(category, variety))].append((pk, price))
+    for pk, category, variety, per_quintal, per_piece in rows.values_list('id', 'category', 'variety', 'price_per_quintal', 'price_per_piece').iterator():
+        per_piece_priced = per_quintal is None
+        prices[(category, item_key(category, variety), per_piece_priced)].append((pk, per_piece if per_piece_priced else per_quintal))
     averages = {}
     for listing in listings:
         others = [price for pk, price in prices.get(crop_of[listing.id], []) if pk != listing.id]
@@ -73,7 +77,7 @@ def compute_bonus(listing, match, browsing, market):
     average, count = market.get(listing.id, (None, 0))
     factors = {
         'relevance': round(relevance_factor(match, browsing), 3),
-        'price': price_factor(listing.price_per_quintal, average),
+        'price': price_factor(listing.base_price, average),
         'quality': quality_factor(listing),
     }
     points = settings.BOOST_BONUS * factors['relevance'] * factors['price'] * factors['quality']

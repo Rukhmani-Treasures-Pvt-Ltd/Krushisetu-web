@@ -36,7 +36,7 @@ export default function ListingsList() {
   const columns = [
     { key: 'listing', label: 'Listing', render: (l) => <ListingCell listing={l} />, sort: (l) => l.title.toLowerCase(), csv: (l) => l.title },
     { key: 'qty', label: 'Quantity', align: 'right', render: (l) => `${fmt(l.quantity)} ${unitLabel(l.unit)}`, sort: (l) => l.quantity, csv: (l) => `${l.quantity} ${unitLabel(l.unit)}` },
-    { key: 'price', label: 'Price', align: 'right', render: (l) => `${inr(l.price)}/${unitLabel(l.unit)}`, sort: (l) => l.pricePerQuintal, csv: (l) => l.price },
+    { key: 'price', label: 'Price', align: 'right', render: (l) => `${inr(l.price)}/${unitLabel(l.priceUnit ?? l.unit)}`, sort: (l) => l.pricePerQuintal ?? l.pricePerPiece, csv: (l) => `${l.price}/${unitLabel(l.priceUnit ?? l.unit)}` },
     { key: 'farmer', label: 'Farmer', render: (l) => <UserCell user={l.owner} />, sort: (l) => l.owner?.name ?? '', csv: (l) => l.owner?.name },
     { key: 'district', label: 'District', render: (l) => l.district || '—', sort: (l) => l.district },
     {

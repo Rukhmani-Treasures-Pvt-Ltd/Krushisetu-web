@@ -229,6 +229,7 @@ function ListingDialog({ listing, from, onClose }) {
   const title = listingTitle(source, t.categories[source.category])
   const group = t.exploreCategories[listing.category] ?? listing.variety
   const unit = t.units[listing.unitId]
+  const priceUnit = t.units[listing.priceUnitId ?? listing.unitId]
   const deliveryLabel = t.delivery[source.delivery]?.label
 
   // Count one view when the pop-up opens (the server ignores the owner and repeat visits).
@@ -285,7 +286,7 @@ function ListingDialog({ listing, from, onClose }) {
 
           <p className="mt-4">
             <span className="text-3xl font-bold text-primary">₹{listing.price.toLocaleString('en-IN')}</span>
-            <span className="ml-1 text-muted">{text.perUnit(unit)}</span>
+            <span className="ml-1 text-muted">{text.perUnit(priceUnit)}</span>
           </p>
 
           <dl className="mt-4 grid grid-cols-2 gap-3">

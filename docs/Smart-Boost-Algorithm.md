@@ -177,7 +177,7 @@ def price_factor(price_per_quintal, average):
 | more than 50% above | 0 | 0 — and the listing is left out of the Sponsored rows |
 | fewer than 3 other listings of the crop | 1.0 | 25 (the market is unknown, so the farmer gets the benefit of the doubt) |
 
-All prices are compared **per quintal** (`price_per_quintal`, kept in step with price and unit on every save), so a listing sold per kg and one sold per quintal compare correctly.
+All prices are compared on one basis: weight prices **per quintal** (`price_per_quintal`), piece and dozen prices **per piece** (`price_per_piece`), both kept in step with the price and its unit on every save. A listing priced per kg and one priced per quintal compare correctly, and a per-piece price is only compared with other per-piece prices (the market average is kept per crop and per basis). A listing with no comparable price gets the price factor 1.0.
 
 ### How the market average is found
 

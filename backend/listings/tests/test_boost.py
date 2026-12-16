@@ -142,6 +142,17 @@ class SmartBoostApiTests(TestCase):
         boosted = self.make(days_old=28, boosted=True, description='Dry onions, sorted by size.')
         self.assertEqual(self.best(q='onion'), [(top.id, False), (boosted.id, True), (middle.id, False)])
 
+    def test_piece_prices_are_judged_against_piece_prices_only(self):
+        for price in (60, 62, 58):  # per dozen -> about ₹5 a piece
+            self.make(variety='Banana', price=price, price_unit='dozen')
+        for price in (40, 42, 38):  # per kg: a different way of pricing, not compared
+            self.make(variety='Banana', price=price, price_unit='kg')
+        mine = self.make(owner=self.farmer, variety='Banana', price=Decimal('5.50'), price_unit='piece', boosted=True)
+        average, count = boost.market_averages([mine])[mine.id]
+        self.assertEqual(count, 3)
+        self.assertAlmostEqual(float(average), 5.0, places=2)
+        self.assertEqual(boost.price_factor(mine.base_price, average), 1.0)  # 10% above: fair
+
     def test_overpriced_boost_gets_no_bonus(self):
         for _ in range(3):
             self.make(price=1000, days_old=1)  # market: ₹1,000 per quintal

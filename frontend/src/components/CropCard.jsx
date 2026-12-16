@@ -27,6 +27,7 @@ function CropCard({ listing, sponsored = false, row = false }) {
   const name = source ? listingTitle(source, t.categories[source.category]) : listing.name
   const variety = source ? (t.exploreCategories[listing.category] ?? listing.variety) : listing.variety
   const unit = t.units[listing.unitId ?? 'quintal']
+  const priceUnit = t.units[listing.priceUnitId ?? listing.unitId ?? 'quintal']
   // The name stays private until this buyer gets the farmer's number.
   const knownName = nameOf(listing, contact)
   const sellerName = knownName ?? t.card.farmer
@@ -92,7 +93,7 @@ function CropCard({ listing, sponsored = false, row = false }) {
 
         <div className={`${rowGap} flex items-baseline justify-between gap-2`}>
           <p>
-            <span className="text-xl font-bold text-primary">₹{price.toLocaleString('en-IN')}</span>/{unit}
+            <span className="text-xl font-bold text-primary">₹{price.toLocaleString('en-IN')}</span>/{priceUnit}
           </p>
           <p>
             {quantity} {unit}

@@ -5,6 +5,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.serializers import TrimmedChar
+from accounts.validators import STATE_CHOICES
 
 from . import impressions
 from .models import Listing
@@ -16,7 +17,10 @@ class ListingSerializer(serializers.ModelSerializer):
     ownerId = serializers.IntegerField(source='owner_id', read_only=True)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
     price = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
+    priceUnit = serializers.CharField(source='price_unit')
+    # Comparable prices: per quintal for weight price units, per piece for piece and dozen (the other is null).
     pricePerQuintal = serializers.DecimalField(source='price_per_quintal', max_digits=14, decimal_places=2, coerce_to_string=False)
+    pricePerPiece = serializers.DecimalField(source='price_per_piece', max_digits=14, decimal_places=4, coerce_to_string=False)
     rejectReason = serializers.CharField(source='reject_reason')
     boost = serializers.SerializerMethodField()
     lastBoost = serializers.SerializerMethodField()
@@ -30,8 +34,8 @@ class ListingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Listing
         fields = [
-            'id', 'ownerId', 'category', 'group', 'variety', 'grade', 'quantity', 'unit', 'price', 'pricePerQuintal',
-            'negotiable', 'location', 'state', 'district', 'delivery', 'description', 'status', 'rejectReason',
+            'id', 'ownerId', 'category', 'group', 'variety', 'grade', 'quantity', 'unit', 'price', 'priceUnit', 'pricePerQuintal',
+            'pricePerPiece', 'negotiable', 'location', 'state', 'district', 'taluka', 'delivery', 'description', 'status', 'rejectReason',
             'views', 'boost', 'lastBoost', 'sponsored', 'photos', 'seller', 'contacts', 'createdAt', 'updatedAt',
         ]
         read_only_fields = fields
@@ -140,17 +144,37 @@ class ListingBuyerSerializer(serializers.Serializer):
 
 
 class ListingWriteSerializer(serializers.ModelSerializer):
-    """The sell form's fields. Photos are handled by the view."""
+    """The sell form's fields. Photos are handled by the view.
+
+    priceUnit: what the price is for (kg, quintal, ton, piece, dozen); without it, the quantity unit.
+    state, district, taluka: where the crop is. Missing ones come from the farmer's profile (new listing)
+    or stay as they are (edit). The shown `location` is made from them; the village is never included.
+    """
 
     variety = TrimmedChar(min_length=1, max_length=60)
-    location = TrimmedChar(min_length=2, max_length=120)
     description = TrimmedChar(max_length=500, required=False, allow_blank=True)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
     price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    priceUnit = serializers.ChoiceField(source='price_unit', choices=Listing.Unit.choices, required=False)
+    state = serializers.ChoiceField(choices=STATE_CHOICES, required=False)
+    district = TrimmedChar(min_length=2, max_length=60, required=False)
+    taluka = TrimmedChar(max_length=60, required=False, allow_blank=True)
 
     class Meta:
         model = Listing
-        fields = ['category', 'variety', 'grade', 'quantity', 'unit', 'price', 'negotiable', 'location', 'delivery', 'description']
+        fields = ['category', 'variety', 'grade', 'quantity', 'unit', 'price', 'priceUnit', 'negotiable',
+                  'state', 'district', 'taluka', 'delivery', 'description']
+
+    def place(self, base):
+        """state, district, taluka and location to save: the sent ones, the rest from `base`
+        (the farmer for a new listing, the listing itself when editing). A new district without
+        a taluka clears the old taluka."""
+        sent = self.validated_data
+        district = sent.get('district', base.district)
+        changed_district = 'district' in sent and district.strip().lower() != (base.district or '').strip().lower()
+        taluka = sent.get('taluka', '' if changed_district else base.taluka)
+        state = sent.get('state', base.state)
+        return {'state': state, 'district': district, 'taluka': taluka, 'location': Listing.place_text(taluka, district, state)}
 
 
 class PriceHintSerializer(serializers.Serializer):

@@ -35,15 +35,15 @@ class ListingAdmin(admin.ModelAdmin):
     list_filter = ['status', 'category', 'grade', 'delivery', 'state']
     search_fields = ['variety', 'location', 'district', 'owner__name', 'owner__phone']
     list_select_related = ['owner']
-    readonly_fields = ['owner', 'group', 'price_per_quintal', 'views', 'created_at', 'updated_at']
+    readonly_fields = ['owner', 'group', 'price_per_quintal', 'price_per_piece', 'views', 'created_at', 'updated_at']
     date_hierarchy = 'created_at'
     inlines = [PhotoInline]
     actions = ['make_active', 'hide', 'reject']
     fieldsets = [
         (None, {'fields': ['owner', 'status', 'reject_reason']}),
         ('Crop', {'fields': ['category', 'group', 'variety', 'grade', 'description']}),
-        ('Price and quantity', {'fields': ['quantity', 'unit', 'price', 'price_per_quintal', 'negotiable']}),
-        ('Place and delivery', {'fields': ['location', 'state', 'district', 'delivery']}),
+        ('Price and quantity', {'fields': ['quantity', 'unit', 'price', 'price_unit', 'price_per_quintal', 'price_per_piece', 'negotiable']}),
+        ('Place and delivery', {'fields': ['location', 'state', 'district', 'taluka', 'delivery'], 'description': 'Location is shown to buyers: taluka, district, state (never the village).'}),
         ('Boost and stats', {'fields': ['boost_plan', 'boosted_until', 'views', 'created_at', 'updated_at']}),
     ]
 
@@ -56,7 +56,7 @@ class ListingAdmin(admin.ModelAdmin):
 
     @admin.display(description='Price')
     def price_label(self, listing):
-        return f'₹{listing.price:,.2f} / {listing.get_unit_display()}'
+        return f'₹{listing.price:,.2f} / {listing.get_price_unit_display()}'
 
     @admin.display(description='Quantity')
     def quantity_label(self, listing):

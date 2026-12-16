@@ -56,6 +56,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
 class AdminListingSerializer(serializers.ModelSerializer):
     title = serializers.CharField(read_only=True)
     pricePerQuintal = serializers.DecimalField(source='price_per_quintal', max_digits=14, decimal_places=2, coerce_to_string=False)
+    pricePerPiece = serializers.DecimalField(source='price_per_piece', max_digits=14, decimal_places=4, coerce_to_string=False)
+    priceUnit = serializers.CharField(source='price_unit')
     price = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
     rejectReason = serializers.CharField(source='reject_reason')
@@ -70,8 +72,8 @@ class AdminListingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Listing
         fields = [
-            'id', 'title', 'category', 'group', 'variety', 'grade', 'quantity', 'unit', 'price', 'pricePerQuintal', 'negotiable',
-            'location', 'state', 'district', 'delivery', 'description', 'status', 'rejectReason', 'views', 'boostPlan',
+            'id', 'title', 'category', 'group', 'variety', 'grade', 'quantity', 'unit', 'price', 'priceUnit', 'pricePerQuintal',
+            'pricePerPiece', 'negotiable', 'location', 'state', 'district', 'taluka', 'delivery', 'description', 'status', 'rejectReason', 'views', 'boostPlan',
             'boostedUntil', 'photos', 'owner', 'contacts', 'createdAt', 'updatedAt',
         ]
         read_only_fields = fields

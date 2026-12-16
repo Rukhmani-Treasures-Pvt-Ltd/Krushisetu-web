@@ -20,12 +20,24 @@ export const sellCategories = [
 
 export const grades = ['Premium', 'A', 'B', 'C']
 
-// `perQuintal`: how many of this unit make one quintal.
+// Units for the quantity and, chosen separately, for the price (e.g. 50 quintal at ₹30 per kg).
+// Weight units: `perQuintal` = how many make one quintal. Count units: `pieces` = how many pieces each is.
 export const units = [
   { id: 'quintal', label: 'Quintal', perQuintal: 1 },
   { id: 'kg', label: 'Kg', perQuintal: 100 },
   { id: 'ton', label: 'Ton', perQuintal: 0.1 },
+  { id: 'piece', label: 'Piece', pieces: 1 },
+  { id: 'dozen', label: 'Dozen', pieces: 12 },
 ]
+
+// How many `to` units are in one `from` unit, or null when one is a weight and the other a count.
+export function unitsIn(from, to) {
+  const a = findUnit(from)
+  const b = findUnit(to)
+  if (a.perQuintal && b.perQuintal) return b.perQuintal / a.perQuintal
+  if (a.pieces && b.pieces) return a.pieces / b.pieces
+  return null
+}
 
 export const deliveryOptions = [
   { id: 'pickup', label: 'Pickup Only', text: 'Buyers collect from your location', icon: Warehouse },

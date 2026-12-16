@@ -61,8 +61,9 @@ def crops(start):
     for x in rows.order_by('-created_at')[:ROW_LIMIT + 1]:
         yield {
             'id': x.pk, 'crop': x.title, 'category': CATEGORY.get(x.category, x.category), 'farmer': x.owner.name, 'farmerId': x.owner_id,
-            'state': STATE.get(x.state, x.state), 'district': x.district, 'quantity': float(x.quantity), 'unit': x.unit,
-            'price': float(x.price), 'pricePerQuintal': float(x.price_per_quintal), 'grade': x.grade, 'views': x.views,
+            'state': STATE.get(x.state, x.state), 'district': x.district, 'taluka': x.taluka, 'quantity': float(x.quantity), 'unit': x.unit,
+            'price': float(x.price), 'priceUnit': x.price_unit,
+            'pricePerQuintal': float(x.price_per_quintal) if x.price_per_quintal is not None else None, 'grade': x.grade, 'views': x.views,
             'saves': x.save_count, 'unlocks': x.unlock_count, 'boosted': bool(x.boosted_until and x.boosted_until > now),
             'date': iso(x.created_at), 'status': x.status,
         }

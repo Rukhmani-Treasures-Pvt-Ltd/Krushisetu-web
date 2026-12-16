@@ -110,16 +110,22 @@ Run the tests with `python manage.py test accounts`.
 | `GET /api/listings/<id>/` | anyone | an active listing; the owner also sees their hidden, rejected or sold ones |
 | `POST /api/listings/<id>/view/` | anyone | counts a view (not the owner, not the same person again within 6 hours). Send `{from: "sponsored"}` when it was opened from a sponsored card: it then also counts as a click on the boost |
 | `GET /api/listings/mine/` | farmer | own listings, every status except deleted |
-| `POST /api/listings/` | farmer | multipart: the sell form fields + `newPhotos` (1–5 files) |
+| `POST /api/listings/` | farmer | multipart: the sell form fields + `newPhotos` (1–5 files). See "Listing price and place" below |
 | `PATCH /api/listings/<id>/` | owner | multipart: any fields; photos with `newPhotos` + `photoOrder` (JSON list of existing photo ids and `"new"`) |
 | `DELETE /api/listings/<id>/` | owner | soft delete: hidden everywhere, kept for history |
-| `GET /api/listings/price-hint/` | farmer | `?category=&variety=&unit=` -> `{count, low, high, average}` per unit |
+| `GET /api/listings/price-hint/` | farmer | `?category=&variety=&unit=` -> `{count, low, high, average}` per `unit` (the price unit). Weight units are compared with weight prices only, piece/dozen with piece prices only |
 | `POST /api/listings/<id>/boost/` | owner | `{plan: quick\|day\|weekend}`. Test-mode shortcut only (the website pays through `/api/payments/`, see below); it runs the whole payment on the simulator and records a test payment. A running boost is extended from its end time. `400 boost_too_long` when it would end more than 7 days ahead (`BOOST_MAX_DAYS_AHEAD`), `400 boost_same_crop` when the farmer already has a running boost on the same crop. Each continuous boost is one `BoostRun`: extending keeps it, a boost after the last one ended starts a new one. The owner sees its report in `boost` (`shown`, `opened`, `clickRate`, `averagePlace`, `views`, `unlocks`, `tips`) and, after it ends, in `lastBoost` |
 | `GET /api/listings/<id>/boost-preview/` | owner | where the listing would be placed for a buyer in its own district searching its crop: `placeWithout`, `placeWith`, `total`, `bonus`, `maxBonus`, `factors {relevance, price, quality}`, `market {average, count, unit, percentAbove}`, `tips`. `400 listing_not_active`, `400 no_preview` |
 | `GET /api/listings/suggest/?q=` | anyone | search suggestions while typing (Algorithm 7, `listings/suggest.py`): `{suggestions: [{kind, key, text, count, query, category?}]}`, up to 6. Crops in any spelling or language, Explore categories, places and variety words, most listings first; a signed-in buyer's crops first. From an in-memory trie rebuilt every 10 minutes per worker. 1200 requests/hour per IP |
 | `GET /api/listings/sponsored/` | anyone | Sponsored rows: running boosts with a bonus above 0, one per farmer, ordered by score + bonus for this viewer and turned by one place every hour. `?category=`, `?limit=` (1–24, default 8). Returns `{results, rotatesAt}` |
 | `GET /api/listings/<id>/boost-report/` | owner | `{current, history, tips}`: the running boost and up to 10 past ones, each with `startedAt`, `endsAt`, `plan`, `hoursPaid`, `shown`, `opened`, `clickRate`, `averagePlace`, `views`, `unlocks`, `running`. Tip `low_clicks` after 100+ impressions with under 1% opened |
 | `GET /api/listings/<id>/buyers/` | owner | buyers who got the number from this listing: name, district, state, photo, `contactedAt`. Never their phone number |
+
+### Listing price and place
+
+- `quantity` + `unit` say how much there is; `price` + `priceUnit` say what the price is for. They are chosen separately: 50 `quintal` at ₹30 per `kg` is fine. Units: `quintal`, `kg`, `ton`, `piece`, `dozen`. Without `priceUnit` the price is for the quantity unit.
+- Weight prices are kept per quintal in `pricePerQuintal`, piece and dozen prices per piece in `pricePerPiece` (only one of the two is set; both are read-only). Price sorts put weight prices first, then piece prices.
+- The place is `state`, `district` and an optional `taluka`. `location` is made from them ("Taluka, District, State") and is read-only: the farmer's village is never on a listing. On create, missing place fields come from the farmer's profile; on edit, from the listing. A new district clears the taluka unless one is sent.
 
 - The farmer's phone number is never in a listing response.
 - Photos can be JPEG, PNG, WebP, AVIF, GIF, BMP, TIFF or HEIC/HEIF (through `pillow-heif`), under 5 MB (`core/photos.py`). The browser shrinks them to WebP first where it can; formats it can't open are sent as they are. The server converts every photo to a WebP of at most 1280 px and keeps only that file. The uploaded file is never saved, and re-saving strips the camera's EXIF data, including GPS. The same applies to profile photos and blog covers.

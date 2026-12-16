@@ -241,8 +241,8 @@ export default function PersonDetail({ role }) {
             empty={<Empty title="No listings yet" icon={Sprout} />}
             columns={[
               { key: 'listing', label: 'Listing', render: (l) => <ListingCell listing={l} />, sort: (l) => l.title },
-              { key: 'qty', label: 'Quantity', align: 'right', render: (l) => `${fmt(l.quantity)} ${unitLabel(l.unit)}`, sort: (l) => l.pricePerQuintal },
-              { key: 'price', label: 'Price', align: 'right', render: (l) => `${inr(l.price)}/${unitLabel(l.unit)}`, sort: (l) => l.pricePerQuintal },
+              { key: 'qty', label: 'Quantity', align: 'right', render: (l) => `${fmt(l.quantity)} ${unitLabel(l.unit)}`, sort: (l) => l.quantity },
+              { key: 'price', label: 'Price', align: 'right', render: (l) => `${inr(l.price)}/${unitLabel(l.priceUnit ?? l.unit)}`, sort: (l) => l.pricePerQuintal ?? l.pricePerPiece },
               { key: 'status', label: 'Status', render: (l) => <StatusBadge status={l.status} label={listingStatusLabels[l.status]} />, sort: (l) => l.status },
               { key: 'contacts', label: 'Contacts', align: 'right', render: (l) => fmt(l.contacts), sort: (l) => l.contacts },
               { key: 'views', label: 'Views', align: 'right', render: (l) => fmt(l.views), sort: (l) => l.views },

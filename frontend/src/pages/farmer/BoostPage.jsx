@@ -31,7 +31,7 @@ function Benefits({ t }) {
 // A native select (accessible, works with the keyboard) under a styled label showing the choice.
 function ListingPicker({ t, mine, selected, onSelect }) {
   const label = (listing) => {
-    const unit = t.units[listing.unit] ?? listing.unit
+    const unit = t.units[listing.priceUnit] ?? listing.priceUnit ?? t.units[listing.unit]
     return { title: listingTitle(listing, t.categories[listing.category]), price: `₹${listing.price.toLocaleString('en-IN')}/${unit}` }
   }
   const current = label(selected)

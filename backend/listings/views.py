@@ -60,6 +60,15 @@ class ListingPagination(PageNumberPagination):
     max_page_size = 100
 
 
+def money(value):
+    """A price to show: whole rupees, or rupees and paise below ₹100 (e.g. ₹4.50 per piece)."""
+    value = Decimal(value)
+    if value >= 100:
+        return int(value.quantize(Decimal(1)))
+    rounded = value.quantize(Decimal('0.01'))
+    return int(rounded) if rounded == rounded.to_integral_value() else float(rounded)
+
+
 def with_details(queryset):
     return (
         queryset.select_related('owner')
@@ -189,9 +198,10 @@ class ListingListCreateView(APIView):
             listings = rank(listings, ranking_query, request.user if request.user.is_authenticated else None)
         else:
             # The buyer chose this order, so a boost does not change it.
+            # Weight prices (per quintal) first, then piece and dozen prices (per piece).
             sort = {
-                'price-low': ['price_per_quintal', '-created_at'],
-                'price-high': ['-price_per_quintal', '-created_at'],
+                'price-low': [F('price_per_quintal').asc(nulls_last=True), F('price_per_piece').asc(nulls_last=True), '-created_at'],
+                'price-high': [F('price_per_quintal').desc(nulls_last=True), F('price_per_piece').desc(nulls_last=True), '-created_at'],
             }.get(params.get('sort'), ['-created_at'])
             listings = listings.order_by(*sort)
 
@@ -224,7 +234,7 @@ class ListingListCreateView(APIView):
             return error(problem.code, problem.message)
         owner = request.user
         with transaction.atomic():
-            listing = form.save(owner=owner, state=owner.state, district=owner.district)
+            listing = form.save(owner=owner, **form.place(owner))
             save_photos(listing, plan)
         alerts.listing_posted(listing)  # staff
         return Response(serialize(reload(listing), request), status=status.HTTP_201_CREATED)
@@ -260,7 +270,7 @@ class ListingDetailView(APIView):
             # Fixed after a rejection: it goes live again (staff can still reject it).
             extra = {'status': Listing.Status.ACTIVE, 'reject_reason': ''}
         with transaction.atomic():
-            form.save(**extra)
+            form.save(**extra, **form.place(listing))
             if plan is not None:
                 save_photos(listing, plan)
         return Response(serialize(reload(listing), request))
@@ -368,14 +378,15 @@ class PriceHintView(APIView):
                 match |= Q(variety__icontains=word)
             listings = listings.filter(match)
 
-        # The 500 newest matches are plenty for a hint.
-        prices = list(listings.order_by('-created_at').values_list('price_per_quintal', flat=True)[:500])
+        # The 500 newest matches priced the same way (by weight, or per piece) are plenty for a hint.
+        unit = data['unit']  # the price unit the farmer chose
+        field = 'price_per_quintal' if Listing.basis(unit) == 'weight' else 'price_per_piece'
+        prices = list(listings.filter(**{f'{field}__isnull': False}).order_by('-created_at').values_list(field, flat=True)[:500])
         if not prices:
             return Response({'count': 0})
-        per_unit = Listing.PER_QUINTAL[data['unit']]
 
-        def to_unit(per_quintal):
-            return int((Decimal(per_quintal) / per_unit).quantize(Decimal(1)))
+        def to_unit(base):
+            return money(Listing.in_unit(base, unit))
 
         return Response({
             'count': len(prices),
@@ -489,9 +500,8 @@ class BoostPreviewView(APIView):
         if me is None:
             return error('no_preview', 'Could not work out a preview for this listing.')
 
-        per_unit = Listing.PER_QUINTAL[listing.unit]
-        average = me.market['average']
-        above = round((float(listing.price_per_quintal) / float(average) - 1) * 100) if average else None
+        average = me.market['average']  # per quintal, or per piece for piece and dozen prices
+        above = round((float(listing.base_price) / float(average) - 1) * 100) if average else None
         tips = []
         if me.factors['price'] == 0:
             tips.append({'code': 'price_too_high', 'percent': above})
@@ -511,9 +521,9 @@ class BoostPreviewView(APIView):
             'maxBonus': settings.BOOST_MAX_BONUS,
             'factors': me.factors,
             'market': {
-                'average': int((Decimal(average) / per_unit).quantize(Decimal(1))) if average else None,
+                'average': money(Listing.in_unit(average, listing.price_unit)) if average else None,
                 'count': me.market['count'],
-                'unit': listing.unit,
+                'unit': listing.price_unit,
                 'percentAbove': above,
             },
             'tips': tips,

@@ -21,6 +21,7 @@ function MyListingCard({ listing }) {
   const live = listing.status === 'active'
   const title = listingTitle(listing, t.categories[listing.category])
   const unit = t.units[listing.unit] ?? listing.unit
+  const priceUnit = t.units[listing.priceUnit] ?? listing.priceUnit ?? unit
   const boosted = live && isBoosted(listing)
   const ended = live && !boosted ? recentlyEnded(listing) : null
   // Algorithm 4 numbers of the running or last boost (owner only), and a tip when few buyers open it.
@@ -79,7 +80,7 @@ function MyListingCard({ listing }) {
         <h3 className="truncate text-lg font-semibold tracking-tight text-foreground">{title}</h3>
         <div className="mt-2 flex items-baseline justify-between gap-2">
           <p className="text-sm text-muted">
-            <span className="text-2xl font-bold text-primary-dark">₹{listing.price.toLocaleString('en-IN')}</span>/{unit}
+            <span className="text-2xl font-bold text-primary-dark">₹{listing.price.toLocaleString('en-IN')}</span>/{priceUnit}
           </p>
           <p className="text-sm text-foreground">
             {listing.quantity.toLocaleString('en-IN')} {unit}
