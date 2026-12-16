@@ -9,13 +9,14 @@ class ContactSerializer(serializers.ModelSerializer):
     farmerId = serializers.IntegerField(source='farmer_id', read_only=True)
     farmerName = serializers.CharField(source='farmer_name')
     listingId = serializers.IntegerField(source='listing_id', read_only=True)
+    requirementId = serializers.IntegerField(source='requirement_id', read_only=True)
     crop = serializers.SerializerMethodField()
     unlockedAt = serializers.DateTimeField(source='created_at')
     expiresAt = serializers.DateTimeField(source='expires_at')
 
     class Meta:
         model = ContactUnlock
-        fields = ['id', 'farmerId', 'farmerName', 'phone', 'listingId', 'crop', 'unlockedAt', 'expiresAt']
+        fields = ['id', 'farmerId', 'farmerName', 'phone', 'listingId', 'requirementId', 'crop', 'unlockedAt', 'expiresAt']
         read_only_fields = fields
 
     def get_crop(self, unlock):

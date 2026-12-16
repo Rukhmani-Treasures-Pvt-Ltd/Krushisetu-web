@@ -43,7 +43,6 @@ export function pendingActions(db) {
     { label: 'Buyer Requirements Open', count: db.requirements.filter((q) => q.status === 'open').length, to: '/admin/requirements?status=open' },
     { label: 'Subscriptions Expiring (7 days)', count: db.subscriptions.filter((s) => s.status === 'active' && new Date(s.end).getTime() < in7).length, to: '/admin/subscriptions?tab=expiring&days=7' },
     { label: 'Payments to Verify', count: db.transactions.filter((t) => t.status === 'pending' && t.review).length, to: '/admin/transactions/verification' },
-    { label: 'Support Tickets (Open)', count: db.tickets.filter((t) => t.status === 'open' || t.status === 'in_progress').length, to: '/admin/support' },
   ]
 }
 

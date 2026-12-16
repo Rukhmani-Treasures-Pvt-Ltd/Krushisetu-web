@@ -1,29 +1,42 @@
 import { useState } from 'react'
-import { ChevronDown, Save, Trash2 } from 'lucide-react'
+import { ChevronDown, ExternalLink, Save, Trash2 } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router'
-import { blankRecord, contentTypes, deleteContent, optionsFor, saveContent, slugify } from '../../lib/content.js'
-import { useDb } from '../../lib/db.js'
-import { date } from '../../lib/format.js'
+import { Markdown } from '../../../components/Markdown.jsx'
+import { blankRecord, contentTypes, deleteContent, labelFor, optionsFor, saveContent, slugify } from '../../lib/content.js'
+import { date, fmt } from '../../lib/format.js'
+import { problem, useServer } from '../../lib/server.js'
+import { toast } from '../../lib/toast.js'
 import { Button, Card, LinkButton, PageHeader } from '../../ui/basics.jsx'
 import { Pill } from '../../ui/Badge.jsx'
 import { Field, Input, Select, Textarea } from '../../ui/Form.jsx'
+import { LoadError, Loading } from '../../ui/Live.jsx'
 import { ImageField, RichText } from './editorParts.jsx'
 
 // Add or edit a blog post or an FAQ.
 export default function ContentEditor({ type }) {
   const { id } = useParams()
-  return <Editor key={id ?? 'new'} type={type} id={id} />
+  const def = contentTypes[type]
+  const valid = !id || /^\d+$/.test(id)
+  const { data, status, error, reload } = useServer(id && valid ? `${def.path}${id}/` : null)
+  if (!valid) return <Navigate to={`/admin/content/${type}`} replace />
+  if (id && !data) {
+    return (
+      <div>
+        <PageHeader title={`Edit ${def.one}`} crumbs={[['Dashboard', '/admin'], ['Content', '/admin/content'], [def.label, `/admin/content/${type}`], ['Edit']]} />
+        <Card>{status === 'error' ? <LoadError error={error} onRetry={reload} /> : <Loading />}</Card>
+      </div>
+    )
+  }
+  return <Editor key={id ?? 'new'} type={type} existing={id ? data : null} />
 }
 
-function Editor({ type, id }) {
-  const db = useDb()
+function Editor({ type, existing }) {
   const navigate = useNavigate()
   const def = contentTypes[type]
-  const existing = id ? db[type].find((x) => x.id === id) : null
-  const [form, setForm] = useState(() => (existing ? { ...existing } : blankRecord(type)))
+  const [form, setForm] = useState(() => (existing ? { ...blankRecord(type), ...existing, publishedAt: existing.publishedAt ?? '' } : blankRecord(type)))
   const [slugTouched, setSlugTouched] = useState(Boolean(existing?.slug))
   const [errors, setErrors] = useState({})
-  if (id && !existing) return <Navigate to={`/admin/content/${type}`} replace />
+  const [saving, setSaving] = useState(false)
 
   const set = (key, value) => {
     const next = { ...form, [key]: value }
@@ -31,7 +44,7 @@ function Editor({ type, id }) {
     setForm(next)
   }
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault()
     const next = {}
     for (const f of def.fields) {
@@ -39,13 +52,18 @@ function Editor({ type, id }) {
       if (f.required && (v === '' || v == null)) next[f.key] = `${f.label} is required`
       else if (f.max && String(v ?? '').length > f.max) next[f.key] = `Keep it under ${f.max} characters`
     }
-    const slugField = def.fields.find((f) => f.type === 'slug')
-    if (slugField && form.slug && db[type].some((x) => x.slug === form.slug && x.id !== id)) next.slug = 'Another item already uses this URL'
     setErrors(next)
     if (Object.keys(next).length) return
-    const { id: _id, ...fields } = form
-    saveContent(type, fields, id)
-    navigate(`/admin/content/${type}`)
+    setSaving(true)
+    try {
+      await saveContent(type, form, existing?.id)
+      navigate(`/admin/content/${type}`)
+    } catch (error) {
+      setSaving(false)
+      const fields = error.code === 'invalid' ? Object.fromEntries(Object.entries(error.body ?? {}).map(([k, v]) => [k, [v].flat()[0]])) : {}
+      setErrors(fields)
+      toast(problem(error), 'error')
+    }
   }
 
   const input = (f) => (
@@ -56,6 +74,7 @@ function Editor({ type, id }) {
         if (f.type === 'textarea') return <Textarea id={fid} invalid={invalid} rows={f.side ? 3 : 4} value={value} onChange={(e) => set(f.key, e.target.value)} placeholder={f.placeholder} />
         if (f.type === 'select') return <Select id={fid} invalid={invalid} options={optionsFor(type, f)} value={value} onChange={(e) => set(f.key, e.target.value)} />
         if (f.type === 'date') return <Input id={fid} invalid={invalid} type="date" value={String(value).slice(0, 10)} onChange={(e) => set(f.key, e.target.value)} />
+        if (f.type === 'number') return <Input id={fid} invalid={invalid} type="number" min={0} max={9999} value={value} onChange={(e) => set(f.key, Math.max(0, Number(e.target.value) || 0))} />
         if (f.type === 'image') return <ImageField id={fid} invalid={invalid} value={value} onChange={(v) => set(f.key, v)} />
         if (f.type === 'slug')
           return (
@@ -79,6 +98,7 @@ function Editor({ type, id }) {
 
   const main = def.fields.filter((f) => !f.side)
   const side = def.fields.filter((f) => f.side)
+  const live = existing && existing.status === def.live
 
   return (
     <form onSubmit={submit} noValidate>
@@ -88,15 +108,20 @@ function Editor({ type, id }) {
         actions={
           <>
             {existing && (
-              <Button variant="danger-outline" icon={Trash2} onClick={() => deleteContent(type, [existing.id], () => navigate(`/admin/content/${type}`))}>
+              <Button variant="danger-outline" icon={Trash2} onClick={() => deleteContent(type, [existing], () => navigate(`/admin/content/${type}`))}>
                 Delete
               </Button>
+            )}
+            {live && (
+              <LinkButton variant="outline" icon={ExternalLink} to={def.publicPath(existing)}>
+                View on Website
+              </LinkButton>
             )}
             <LinkButton variant="secondary" to={`/admin/content/${type}`}>
               Cancel
             </LinkButton>
-            <Button type="submit" icon={Save}>
-              {existing ? 'Save Changes' : `Create ${def.one}`}
+            <Button type="submit" icon={Save} disabled={saving}>
+              {saving ? 'Saving…' : existing ? 'Save Changes' : `Create ${def.one}`}
             </Button>
           </>
         }
@@ -112,7 +137,16 @@ function Editor({ type, id }) {
         </div>
         <Card title="Settings" className="self-start">
           <div className="space-y-4">{side.map(input)}</div>
-          {existing?.updatedAt && <p className="mt-4 text-xs text-gray-500">Last updated {date(existing.updatedAt)}</p>}
+          {existing && (
+            <div className="mt-4 space-y-1 text-xs text-gray-500">
+              <p>
+                Last updated {date(existing.updatedAt)}
+                {existing.updatedBy ? ` by ${existing.updatedBy}` : ''}
+              </p>
+              {type === 'blogs' && <p>{fmt(existing.views)} views</p>}
+              {type === 'faqs' && <p>Helpful: {fmt(existing.helpfulYes)} yes · {fmt(existing.helpfulNo)} no</p>}
+            </div>
+          )}
         </Card>
       </div>
     </form>
@@ -120,27 +154,44 @@ function Editor({ type, id }) {
 }
 
 function Preview({ type, item }) {
-  if (type === 'blogs')
+  if (type === 'blogs') {
+    const cover = typeof item.image === 'string' ? item.image : item.image?.url
     return (
-      <article className="max-w-sm overflow-hidden rounded-xl border border-gray-200">
-        {item.image ? <img src={item.image} alt="" className="aspect-video w-full object-cover" /> : <div className="aspect-video bg-gray-100" />}
-        <div className="p-4">
-          <Pill tone="green">{item.category}</Pill>
-          <p className="mt-2 font-bold text-gray-900">{item.title || 'Blog title'}</p>
-          <p className="mt-1 line-clamp-3 text-sm text-gray-600">{item.excerpt || String(item.content ?? '').replace(/[#*[]()]/g, '').slice(0, 140)}</p>
-          <p className="mt-2 text-xs text-gray-500">
-            {item.author || 'Admin'} · {item.publishedAt ? date(item.publishedAt) : 'Not published'}
-          </p>
+      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+        <article className="self-start overflow-hidden rounded-xl border border-gray-200">
+          {cover ? <img src={cover} alt="" className="aspect-video w-full object-cover" /> : <div className="aspect-video bg-gray-100" />}
+          <div className="p-4">
+            <Pill tone="green">{labelFor(type, item.category)}</Pill>
+            <p className="mt-2 font-bold text-gray-900">{item.title || 'Blog title'}</p>
+            <p className="mt-1 line-clamp-3 text-sm text-gray-600">{item.excerpt || String(item.content ?? '').replace(/[#*[\]()]/g, '').slice(0, 140)}</p>
+            <p className="mt-2 text-xs text-gray-500">
+              {item.author || 'KrushiSetu Team'} · {item.publishedAt ? date(item.publishedAt) : 'Not published'}
+            </p>
+          </div>
+        </article>
+        <div className="min-w-0 rounded-xl border border-gray-200 p-4">
+          <p className="mb-3 text-lg font-bold text-gray-900">{item.title || 'Blog title'}</p>
+          <Markdown text={item.content || 'The article text appears here.'} />
         </div>
-      </article>
+      </div>
     )
+  }
   return (
-    <details open className="max-w-xl rounded-xl border border-gray-200 p-4">
-      <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-gray-900">
-        {item.question || 'Question'}
-        <ChevronDown className="size-4 text-gray-500" aria-hidden="true" />
-      </summary>
-      <p className="mt-2 text-sm text-gray-600">{item.answer || 'Answer'}</p>
-    </details>
+    <div className="space-y-3">
+      {[['English', item.question, item.answer], ['Hindi', item.questionHi, item.answerHi], ['Marathi', item.questionMr, item.answerMr]]
+        .filter(([, q], i) => i === 0 || q)
+        .map(([lang, q, a]) => (
+          <details key={lang} open className="max-w-xl rounded-xl border border-gray-200 p-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-gray-900">
+              <span>
+                <span className="mr-2 text-xs font-medium text-gray-500">{lang}</span>
+                {q || 'Question'}
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-gray-500" aria-hidden="true" />
+            </summary>
+            <p className="mt-2 text-sm whitespace-pre-line text-gray-600">{a || 'Answer'}</p>
+          </details>
+        ))}
+    </div>
   )
 }

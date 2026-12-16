@@ -22,6 +22,7 @@ from buyers.serializers import ContactSerializer
 from buyers.views import IsAppUser, IsBuyer, no_credits, unlock_farmer
 from listings.models import Listing, ListingPhoto
 from listings.views import IsFarmer
+from notifications import send as alerts
 
 from .models import Offer, Requirement
 from .serializers import OfferWriteSerializer, RequirementSerializer, RequirementWriteSerializer, StatusChangeSerializer
@@ -82,6 +83,7 @@ class RequirementListView(APIView):
             )
         requirement = data.save(buyer=request.user)
         interests.record(request.user, 'requirement', category=requirement.category, variety=requirement.variety)  # Algorithm 5
+        alerts.requirement_posted(requirement)  # farmers who sell the crop, and staff
         return Response(show(with_details(Requirement.objects).get(pk=requirement.pk), request, with_offers=True), status=status.HTTP_201_CREATED)
 
 
@@ -162,13 +164,15 @@ class OfferView(APIView):
         data = OfferWriteSerializer(data=request.data, context={'farmer': request.user})
         data.is_valid(raise_exception=True)
         fields = data.validated_data
-        Offer.objects.update_or_create(
+        was_active = Offer.objects.filter(requirement=requirement, farmer=request.user, status=Offer.Status.ACTIVE).exists()
+        offer, _ = Offer.objects.update_or_create(
             requirement=requirement, farmer=request.user,
             defaults={
                 'price': fields['price'], 'quantity': fields['quantity'], 'message': fields['message'],
                 'listing': fields['listingId'], 'status': Offer.Status.ACTIVE,
             },
         )
+        alerts.offer_sent(offer, created=not was_active)  # the buyer
         return Response(show(with_details(Requirement.objects).get(pk=pk), request))
 
     def delete(self, request, pk):
@@ -204,4 +208,6 @@ class OfferUnlockView(APIView):
                 )
         except NoCredits:
             return no_credits()
+        if charged:
+            alerts.contact_taken(unlock, request.user)  # the farmer
         return Response({'contact': ContactSerializer(unlock).data, 'credits': credits, 'charged': charged})

@@ -54,12 +54,12 @@ export const nav = [
       ['Requirement Reports', '/admin/reports/requirements'], ['Custom Reports', '/admin/reports/custom'],
     ],
   },
-  { label: 'Notifications', icon: Bell, to: '/admin/notifications', badge: 'notifications', local: true },
+  { label: 'Notifications', icon: Bell, to: '/admin/notifications', badge: 'notifications' },
   {
-    label: 'Content Management', icon: Newspaper, base: '/admin/content', local: true,
+    label: 'Content Management', icon: Newspaper, base: '/admin/content',
     items: [['Overview', '/admin/content'], ['Blogs', '/admin/content/blogs'], ['FAQs', '/admin/content/faqs']],
   },
-  { label: 'Support', icon: LifeBuoy, to: '/admin/support', badge: 'tickets', local: true },
+  { label: 'Support', icon: LifeBuoy, to: '/admin/support', badge: 'tickets' },
 ]
 
 // Paths of the sections that are not connected to the server yet.

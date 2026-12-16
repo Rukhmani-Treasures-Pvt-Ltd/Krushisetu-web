@@ -95,7 +95,7 @@ class BuyerApiTests(TestCase):
 
     # ---------- unlocking ----------
 
-    def test_unlock_costs_one_credit_once_per_farmer(self):
+    def test_unlock_costs_one_credit_per_listing(self):
         self.login(self.buyer)
         response = self.unlock(self.onion)
         self.assertEqual((response.status_code, response.data['code']), (402, 'no_credits'))
@@ -107,17 +107,25 @@ class BuyerApiTests(TestCase):
         self.assertEqual(response.data['contact']['farmerName'], 'Ramesh Patil')
         self.assertEqual((response.data['credits'], response.data['charged']), (0, True))
 
-        # Same farmer, another listing: free. Same listing again: free.
-        for listing in (self.tomato, self.onion):
-            response = self.unlock(listing)
-            self.assertEqual((response.data['credits'], response.data['charged']), (0, False))
-        # A different farmer needs a credit.
+        # Same listing again: free.
+        response = self.unlock(self.onion)
+        self.assertEqual((response.data['credits'], response.data['charged']), (0, False))
+        # The same farmer's other listing is unlocked separately, like a different farmer's.
+        self.assertEqual(self.unlock(self.tomato).data['code'], 'no_credits')
         self.assertEqual(self.unlock(self.rice).data['code'], 'no_credits')
 
         self.buyer.refresh_from_db()
         self.assertEqual(self.buyer.contact_credits, 0)
         self.assertEqual(ContactUnlock.objects.count(), 1)
         self.assertEqual(list(CreditEntry.objects.values_list('change', flat=True)), [-1, 1])
+
+        # With another credit, the tomato listing gets its own unlock; both are in the contacts.
+        self.buy('starter')
+        response = self.unlock(self.tomato)
+        self.assertEqual((response.data['credits'], response.data['charged']), (0, True))
+        self.assertEqual(response.data['contact']['listingId'], self.tomato.pk)
+        contacts = self.client.get(reverse('buyers:contacts')).data
+        self.assertEqual([c['listingId'] for c in contacts], [self.tomato.pk, self.onion.pk])
 
     def test_number_is_hidden_after_15_days_and_costs_a_credit_again(self):
         self.login(self.buyer)
@@ -131,7 +139,7 @@ class BuyerApiTests(TestCase):
         # Day 14: still visible and free.
         ContactUnlock.objects.update(expires_at=timezone.now() + timedelta(days=1))
         self.assertEqual(len(self.client.get(reverse('buyers:contacts')).data), 1)
-        self.assertFalse(self.unlock(self.tomato).data['charged'])
+        self.assertFalse(self.unlock(self.onion).data['charged'])
 
         # Day 15 passed: gone from the contacts, and unlocking again costs a credit.
         ContactUnlock.objects.update(expires_at=timezone.now() - timedelta(seconds=1))

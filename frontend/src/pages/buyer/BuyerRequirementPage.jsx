@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { BadgeCheck, LoaderCircle, Lock, MessageCircle, Pencil, Phone, ShieldAlert } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router'
 import { BackLink, LoadState, PersonLine, RequirementSummary } from '../../components/RequirementParts.jsx'
-import { contactCredits, contactFor, useContacts } from '../../lib/buyer.js'
+import { contactCredits, contactForOffer, useContacts } from '../../lib/buyer.js'
 import { useT } from '../../lib/i18n.js'
 import { useListingLink } from '../../lib/listingLink.js'
 import { formatPhone } from '../../lib/phone.js'
@@ -115,7 +115,7 @@ function OfferCard({ t, account, requirement, title, offer }) {
   const open = useListingLink()
   const { pathname } = useLocation()
   const { contacts } = useContacts(account)
-  const contact = contactFor(contacts, offer.farmer.id)
+  const contact = contactForOffer(contacts, requirement.id, offer)
   const credits = contactCredits(account)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState(null) // 'no_credits' or a key of t.req.errors

@@ -59,6 +59,9 @@ INSTALLED_APPS = [
     'adminpanel',
     'requirements',
     'places',
+    'notifications',
+    'support',
+    'content',
 ]
 
 MIDDLEWARE = [
@@ -177,6 +180,9 @@ REST_FRAMEWORK = {
         'listing_suggest': '1200/hour',  # per IP: search suggestions while typing (Algorithm 7)
         'contact_unlock': '60/hour',  # per buyer
         'requirement_post': '30/day',  # per buyer
+        'support_ticket': '10/day',    # per user: new help tickets
+        'support_message': '60/hour',  # per user: messages on their tickets
+        'faq_vote': '30/hour',         # per user or IP: "Was this helpful?"
     },
 }
 

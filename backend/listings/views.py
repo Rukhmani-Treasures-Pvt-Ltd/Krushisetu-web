@@ -30,6 +30,7 @@ from rest_framework.views import APIView
 from accounts.models import User
 from accounts.throttles import IpScopedThrottle
 from accounts.views import error
+from notifications import send as alerts
 from buyers import interests
 
 from . import impressions, nothing_found, suggest
@@ -218,6 +219,7 @@ class ListingListCreateView(APIView):
         with transaction.atomic():
             listing = form.save(owner=owner, state=owner.state, district=owner.district)
             save_photos(listing, plan)
+        alerts.listing_posted(listing)  # staff
         return Response(serialize(reload(listing), request), status=status.HTTP_201_CREATED)
 
 
@@ -411,6 +413,7 @@ class BoostView(APIView):
             listing.boosted_until = until
             listing.boost_plan = plan
             listing.save(update_fields=['boosted_until', 'boost_plan'])
+        alerts.boost_bought(listing, plan, until, test_mode=True)  # staff
         return Response(serialize(reload(listing), request))
 
 

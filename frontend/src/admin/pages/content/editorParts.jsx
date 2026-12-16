@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Bold, Heading2, ImagePlus, Italic, Link2, List } from 'lucide-react'
-import { compressImage } from '../../../lib/images.js'
+import { Markdown } from '../../../components/Markdown.jsx'
+import { compressPhoto } from '../../../lib/images.js'
 import { toast } from '../../lib/toast.js'
 import { Button } from '../../ui/basics.jsx'
 import { Textarea } from '../../ui/Form.jsx'
@@ -13,57 +14,6 @@ const tools = [
   ['Bullet list', List],
   ['Link', Link2],
 ]
-
-// Renders the small markdown subset the editor writes: ## headings, **bold**, *italic*, - lists, [links](url).
-function inline(text, key) {
-  const parts = []
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g
-  let last = 0
-  let m
-  while ((m = re.exec(text))) {
-    if (m.index > last) parts.push(text.slice(last, m.index))
-    const t = m[0]
-    if (t.startsWith('**')) parts.push(<strong key={`${key}-${m.index}`}>{t.slice(2, -2)}</strong>)
-    else if (t.startsWith('*')) parts.push(<em key={`${key}-${m.index}`}>{t.slice(1, -1)}</em>)
-    else {
-      const [, label, href] = t.match(/\[([^\]]+)\]\(([^)]+)\)/)
-      parts.push(
-        <a key={`${key}-${m.index}`} href={/^(https?:)?\//.test(href) ? href : '#'} className="text-green-700 underline">
-          {label}
-        </a>,
-      )
-    }
-    last = m.index + t.length
-  }
-  if (last < text.length) parts.push(text.slice(last))
-  return parts
-}
-
-function Markdown({ text }) {
-  const blocks = String(text ?? '').split(/\n{2,}/)
-  return (
-    <div className="space-y-3 text-sm leading-relaxed text-gray-700">
-      {blocks.map((block, i) => {
-        const lines = block.split('\n')
-        if (lines.every((l) => /^[-*] /.test(l)))
-          return (
-            <ul key={i} className="list-disc space-y-1 pl-5">
-              {lines.map((l, j) => (
-                <li key={j}>{inline(l.slice(2), `${i}-${j}`)}</li>
-              ))}
-            </ul>
-          )
-        if (block.startsWith('## '))
-          return (
-            <h3 key={i} className="text-base font-bold text-gray-900">
-              {inline(block.slice(3), i)}
-            </h3>
-          )
-        return <p key={i}>{lines.map((l, j) => [j > 0 && <br key={`b${j}`} />, ...inline(l, `${i}-${j}`)])}</p>
-      })}
-    </div>
-  )
-}
 
 export function RichText({ id, value, onChange, invalid }) {
   const ref = useRef(null)
@@ -115,23 +65,29 @@ export function RichText({ id, value, onChange, invalid }) {
   )
 }
 
-// Pick a cover image from the device; it is resized and stored with the post.
+// The cover image. `value` is the saved image's URL, a newly picked photo { blob, url } (uploaded
+// when the post is saved), or '' for none. The photo is shrunk here; the server checks and resizes it again.
 export function ImageField({ id, value, onChange, invalid }) {
   const input = useRef(null)
   const choose = () => input.current?.click()
+  const preview = typeof value === 'string' ? value : value?.url
   async function upload(e) {
     const [file] = e.target.files
     e.target.value = ''
     if (!file) return
     if (!file.type.startsWith('image/')) return toast(`${file.name}: please choose an image`, 'error')
-    onChange(await compressImage(file, 1600, 0.8))
+    try {
+      onChange(await compressPhoto(file, 1600, 0.85))
+    } catch {
+      toast(`${file.name}: this image could not be read`, 'error')
+    }
   }
   return (
     <div>
-      <input ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={upload} />
-      {value ? (
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={upload} />
+      {preview ? (
         <div className="relative overflow-hidden rounded-lg border border-gray-200">
-          <img src={value} alt="Selected" className="aspect-[3/1] w-full object-cover" />
+          <img src={preview} alt="Selected cover" className="aspect-[3/1] w-full object-cover" />
           <div className="absolute right-2 bottom-2 flex gap-2">
             <Button size="sm" variant="secondary" onClick={choose}>
               Change

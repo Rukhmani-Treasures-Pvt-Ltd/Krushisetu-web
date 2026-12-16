@@ -27,6 +27,7 @@ from buyers.views import pack_list
 from listings.models import Listing, SearchGap
 from listings.search import item_key
 from listings.views import with_details
+from notifications import send as alerts
 from requirements.models import Offer, Requirement
 
 from .models import Activity, log
@@ -308,6 +309,7 @@ class UserCreditsView(APIView):
                 entry = change_credits(user.pk, change, CreditEntry.Reason.STAFF, note=note, created_by=request.user)
                 verb = f'Added {change}' if change > 0 else f'Removed {-change}'
                 log(request.user, Activity.Action.CREDITS, user, f'{verb} contact credit{"s" if abs(change) != 1 else ""}: {note}')
+                alerts.credits_changed(user, change, entry.balance_after, note)
         except NoCredits:
             user.refresh_from_db(fields=['contact_credits'])
             return error('not_enough_credits', f'{user.name} has only {user.contact_credits} credits.', status.HTTP_409_CONFLICT)
@@ -383,6 +385,7 @@ class ListingStatusView(APIView):
                 listing.save(update_fields=fields)
                 summary = f'{STATUS_WORDS[new_status]} listing #{listing.pk} ({listing.title})'
                 log(request.user, Activity.Action.LISTING_STATUS, listing, f'{summary}: {reason}' if reason else summary)
+                alerts.listing_status_changed(listing, reason)
                 updated.append(listing.pk)
         missing = sorted(set(ids) - set(updated) - set(skipped))
         listings = with_details(Listing.objects.filter(pk__in=updated))
@@ -461,6 +464,7 @@ class RequirementStatusView(APIView):
                 requirement.save(update_fields=['status', 'hide_reason', 'closed_at', 'updated_at'])
                 summary = f'{REQUIREMENT_WORDS[new_status]} requirement #{requirement.pk} ({requirement.title})'
                 log(request.user, Activity.Action.REQUIREMENT_STATUS, requirement, f'{summary}: {reason}' if reason else summary)
+                alerts.requirement_status_changed(requirement, reason)
                 updated.append(requirement.pk)
         missing = sorted(set(ids) - set(updated) - set(skipped))
         return Response({

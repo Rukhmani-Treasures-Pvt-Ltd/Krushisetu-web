@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, Check, ChevronDown, CreditCard, Globe, Heart, LogOut, MapPin, Package, Phone, Search, UserRound } from 'lucide-react'
+import { Bell, Check, ChevronDown, CreditCard, Globe, Heart, LifeBuoy, LogOut, MapPin, Package, Phone, Search, UserRound } from 'lucide-react'
 import { Form, Link, NavLink, useLocation, useNavigate } from 'react-router'
 import logo from '../assets/logo.svg'
 import Avatar from './Avatar.jsx'
+import { BellPanel } from './Notifications.jsx'
 import SuggestInput from './SuggestInput.jsx'
 import { signOut, useAccount } from '../lib/account.js'
 import { useT } from '../lib/i18n.js'
 import { chooseLanguageFirst, setLanguage, siteLanguages, useLanguage } from '../lib/language.js'
 import { stateLabel } from '../lib/indianStates.js'
+import { notifications } from '../lib/notifications.js'
 import { formatPhone } from '../lib/phone.js'
 
 function navLinksFor(account) {
@@ -62,6 +64,8 @@ function usePopover() {
 
 const panel = 'absolute top-12 right-0 z-50 animate-[fade-up_0.2s_ease-out] rounded-3xl border border-card-line bg-white shadow-xl shadow-black/10'
 const roundButton = 'grid size-10 place-items-center rounded-full transition'
+// On a phone the bell's list spans the screen; from sm it hangs under the bell.
+const bellPanel = 'fixed inset-x-3 top-16 z-50 animate-[fade-up_0.2s_ease-out] rounded-3xl border border-card-line bg-white shadow-xl shadow-black/10 sm:absolute sm:inset-x-auto sm:top-12 sm:right-0'
 
 function LanguagePicker() {
   const t = useT()
@@ -118,6 +122,7 @@ function AccountControls({ account }) {
   const t = useT()
   const bell = usePopover()
   const menu = usePopover()
+  const unread = notifications.useUnreadCount()
   const state = stateLabel(t, account.state)
   const place = account.district || state
   const menuItem = 'flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm font-medium transition'
@@ -142,18 +147,21 @@ function AccountControls({ account }) {
       <div ref={bell.ref} className="relative">
         <button
           type="button"
-          aria-label={t.header.notifications}
+          aria-label={t.notes.bellLabel(unread)}
           aria-expanded={bell.open}
           onClick={() => bell.setOpen(!bell.open)}
-          className={`${roundButton} text-foreground hover:bg-primary-soft/60`}
+          className={`${roundButton} relative text-foreground hover:bg-primary-soft/60`}
         >
           <Bell className="size-5" aria-hidden="true" />
+          {unread > 0 && (
+            <span className="absolute top-0.5 right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[10px] leading-none font-bold text-white ring-2 ring-background" aria-hidden="true">
+              {unread > 9 ? '9+' : unread}
+            </span>
+          )}
         </button>
         {bell.open && (
-          <div className={`${panel} w-64 p-6 text-center`}>
-            <Bell className="mx-auto size-8 text-muted/50" aria-hidden="true" />
-            <p className="mt-2 font-medium text-foreground">{t.header.noNotifications}</p>
-            <p className="mt-1 text-xs text-muted">{t.header.caughtUp}</p>
+          <div className={bellPanel}>
+            <BellPanel onClose={() => bell.setOpen(false)} />
           </div>
         )}
       </div>
@@ -205,6 +213,10 @@ function AccountControls({ account }) {
                   </Link>
                 </>
               )}
+              <Link to="/help" onClick={() => menu.setOpen(false)} className={`${menuItem} text-foreground hover:bg-primary-soft/50`}>
+                <LifeBuoy className="size-4" aria-hidden="true" />
+                {t.support.title}
+              </Link>
               <button
                 type="button"
                 onClick={() => {

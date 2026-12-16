@@ -170,6 +170,8 @@ class RequirementApiTests(TestCase):
         unlocked = self.client.post(url).data
         self.assertEqual((unlocked['contact']['phone'], unlocked['credits'], unlocked['charged']), ('+919876511111', 1, True))
         self.assertEqual(self.client.post(url).data['charged'], False)  # still visible: free
+        # The offer's listing is covered too (free); the farmer's other listings are not.
+        self.assertEqual(self.client.post(reverse('listing-unlock', args=[self.onion_listing.pk])).data['charged'], False)
         unlock = ContactUnlock.objects.get()
         self.assertEqual((unlock.requirement_id, unlock.listing_id, unlock.crop_variety), (rid, self.onion_listing.pk, 'Red Onion'))
         # The farmer sees the buyer under that listing's "buyers who contacted you".

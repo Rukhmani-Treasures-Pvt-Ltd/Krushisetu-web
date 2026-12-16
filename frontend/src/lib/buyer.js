@@ -97,9 +97,13 @@ export const isVisible = (contact, now = Date.now()) => new Date(contact.expires
 export const visibleContacts = (contacts) => contacts.filter((contact) => isVisible(contact))
 export const daysLeft = (contact) => Math.max(1, Math.ceil((new Date(contact.expiresAt).getTime() - Date.now()) / 86400000))
 
-// One unlock covers every listing by the same farmer, while it is visible.
-export const findContact = (contacts, listing) =>
-  contacts.find((contact) => contact.farmerId === listing.source.ownerId && isVisible(contact)) ?? null
+// An unlock covers one listing only, while it is visible: the same farmer's other crops stay locked
+// (name and number), and each needs its own Get Phone Number.
+// Listing ids are strings on the website (fromApi) and numbers in contacts, so compare as text.
+export const findContact = (contacts, listing) => {
+  const id = String(listing.source?.id ?? listing.id)
+  return contacts.find((contact) => contact.listingId != null && String(contact.listingId) === id && isVisible(contact)) ?? null
+}
 
 // Spends 1 credit (unless this farmer's number is still visible) and returns the contact. Throws ApiError ('no_credits').
 export async function unlockContact(listing) {
@@ -109,14 +113,31 @@ export async function unlockContact(listing) {
 // After any unlock ({contact, credits} from the API): update the balance and the contacts list.
 export function rememberUnlock({ contact, credits }) {
   updateAccount({ contactCredits: credits })
-  // An expired unlock of the same farmer is replaced by the new one.
-  const others = state.contacts.items.filter(({ id, farmerId }) => id !== contact.id && farmerId !== contact.farmerId)
+  // An expired unlock of the same listing (or the same offer) is replaced by the new one.
+  const sameThing = (other) =>
+    other.farmerId === contact.farmerId &&
+    ((contact.listingId != null && other.listingId === contact.listingId) || (contact.requirementId != null && other.requirementId === contact.requirementId))
+  const others = state.contacts.items.filter((other) => other.id !== contact.id && !sameThing(other))
   update({ contacts: { ...state.contacts, items: [contact, ...others] } })
   return contact
 }
 
-// The buyer's visible contact for a farmer, if any.
-export const contactFor = (contacts, farmerId) => contacts.find((contact) => contact.farmerId === farmerId && isVisible(contact)) ?? null
+// The farmer's name, or null while it is private. The server sends it to the owner, staff and a buyer
+// who has the number; right after unlocking, the buyer's new contact carries it before any reload.
+export const sellerName = (listing, contact) => listing.seller?.name ?? contact?.farmerName ?? null
+
+// Why the name is hidden: guests can log in, buyers get it with the number, farmers never see it.
+export const hiddenNameHint = (card, account) => (!account ? card.nameHidden : account.role === 'buyer' ? card.nameAfterContact : card.namePrivate)
+
+// The buyer's visible contact for a farmer's offer on a requirement: unlocked from this offer, or
+// from the crop listing the offer is for. Unlocks of the farmer's other listings do not count.
+export const contactForOffer = (contacts, requirementId, offer) =>
+  contacts.find(
+    (contact) =>
+      contact.farmerId === offer.farmer.id &&
+      isVisible(contact) &&
+      (String(contact.requirementId) === String(requirementId) || (offer.listing != null && String(contact.listingId) === String(offer.listing.id))),
+  ) ?? null
 
 // ---------- saved listings ----------
 

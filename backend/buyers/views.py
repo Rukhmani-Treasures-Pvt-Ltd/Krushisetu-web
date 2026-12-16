@@ -3,6 +3,7 @@ numbers, unlocked contacts, saved listings and the interest profile (Algorithm 5
 """
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -15,6 +16,7 @@ from accounts.views import error
 from listings.models import Listing
 from listings.serializers import ListingSerializer
 from listings.views import with_details
+from notifications import send as alerts
 
 from . import interests, recommend
 from .credits import NoCredits, change_credits, locked_user
@@ -59,15 +61,21 @@ class BuyPackView(APIView):
         if not settings.PAYMENTS_TEST_MODE:
             return error('test_mode_off', 'Online payment is not available yet.', status.HTTP_403_FORBIDDEN)
         entry = change_credits(request.user.pk, pack['contacts'], CreditEntry.Reason.PACK, pack=pack_id, test_mode=True)
+        alerts.pack_bought(request.user, pack_id, pack['contacts'], test_mode=True)  # staff
         return Response({'credits': entry.balance_after, 'added': pack['contacts']})
 
 
 def unlock_farmer(buyer_id, farmer, *, category, variety, listing=None, requirement=None):
-    """Gets a farmer's number for a buyer. Costs 1 credit, unless an earlier unlock of the same
-    farmer is still visible (CONTACT_VISIBLE_DAYS). Returns (unlock, credits_left, charged).
+    """Gets a farmer's number for a buyer, for ONE crop post (or one offer on a requirement).
+    Costs 1 credit, unless a visible unlock (CONTACT_VISIBLE_DAYS) already covers it: an unlock of
+    the same listing, or of the same farmer's offer on the same requirement. The farmer's other
+    listings stay locked: each needs its own unlock. Returns (unlock, credits_left, charged).
     Raises NoCredits. Call inside transaction.atomic(): the buyer row is locked."""
     buyer = locked_user(buyer_id)  # one unlock at a time per buyer
-    unlock = ContactUnlock.objects.visible().filter(buyer=buyer, farmer=farmer).first()
+    covers = Q(listing=listing) if listing is not None else Q(pk__in=[])
+    if requirement is not None:
+        covers |= Q(requirement=requirement)
+    unlock = ContactUnlock.objects.visible().filter(covers, buyer=buyer, farmer=farmer).first()
     if unlock is not None:
         return unlock, buyer.contact_credits, False
     if buyer.contact_credits < 1:
@@ -87,8 +95,9 @@ def no_credits():
 
 class UnlockView(APIView):
     """POST: get the farmer's number for an active listing. Costs 1 credit; for the next
-    CONTACT_VISIBLE_DAYS every listing by the same farmer shows the number for free. After
-    that the number is hidden and unlocking it again costs another credit."""
+    CONTACT_VISIBLE_DAYS this listing shows the number (and the farmer's name) for free. The
+    farmer's other listings are unlocked separately. After that the number is hidden and
+    unlocking it again costs another credit."""
 
     permission_classes = [IsBuyer]
     throttle_classes = [ScopedRateThrottle]
@@ -107,6 +116,8 @@ class UnlockView(APIView):
         except NoCredits:
             return no_credits()
         interests.record(request.user, 'unlock', category=listing.category, variety=listing.variety)  # Algorithm 5
+        if charged:
+            alerts.contact_taken(unlock, request.user)  # the farmer
         return Response({'contact': ContactSerializer(unlock).data, 'credits': credits, 'charged': charged})
 
 

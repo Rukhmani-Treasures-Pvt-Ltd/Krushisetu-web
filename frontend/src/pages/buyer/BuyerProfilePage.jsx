@@ -9,6 +9,7 @@ import { useInterests } from '../../lib/interests.js'
 import { useT } from '../../lib/i18n.js'
 import { stateLabel } from '../../lib/indianStates.js'
 import { setLanguage, siteLanguages, useLanguage } from '../../lib/language.js'
+import { notifications } from '../../lib/notifications.js'
 
 const rowClass = 'group flex w-full items-center gap-4 rounded-[28px] bg-white p-4 text-left shadow-sm ring-1 ring-card-line transition sm:p-5'
 const linkRow = `${rowClass} hover:-translate-y-0.5 hover:shadow-md`
@@ -174,6 +175,7 @@ function InterestsCard({ t, account }) {
 function SettingsTab({ t, account }) {
   const [editing, setEditing] = useState(false)
   const text = t.buyer.profile
+  const unread = notifications.useUnreadCount()
 
   return (
     <div className="stagger space-y-4">
@@ -197,25 +199,24 @@ function SettingsTab({ t, account }) {
       <Link to="/plans" className={linkRow}>
         <RowContent icon={CreditCard} color="bg-amber-50 text-amber-600" title={t.buyer.plansPage.title} text={text.plansText} />
       </Link>
-      <div className={`${rowClass} opacity-70`}>
+      <Link to="/notifications" className={linkRow}>
         <RowContent
           icon={Bell}
           color="bg-amber-50 text-amber-600"
           title={text.notifications}
-          text={text.notificationsText}
-          chevron={false}
-          right={<span className="shrink-0 rounded-full bg-[#f3f5f3] px-3 py-1 text-xs font-medium text-muted">{text.soon}</span>}
+          text={t.notes.profileText}
+          right={unread > 0 && <span className="shrink-0 rounded-full bg-red-500 px-2.5 py-0.5 text-xs font-bold text-white">{t.notes.unreadCount(unread)}</span>}
         />
-      </div>
+      </Link>
       <Link to="/privacy" className={linkRow}>
         <RowContent icon={ShieldCheck} color="bg-primary-soft text-primary" title={text.privacy} text={text.privacyText} />
       </Link>
       <Link to="/terms" className={linkRow}>
         <RowContent icon={FileText} color="bg-slate-100 text-slate-600" title={t.profile.terms} text={text.termsText} />
       </Link>
-      <a href="mailto:support@krushisetu.com" className={linkRow}>
+      <Link to="/help" className={linkRow}>
         <RowContent icon={CircleHelp} color="bg-blue-50 text-blue-600" title={text.help} text={text.helpText} />
-      </a>
+      </Link>
       <button type="button" onClick={signOut} className={`${linkRow} hover:bg-red-50/50`}>
         <RowContent icon={LogOut} color="bg-red-50 text-red-500" title={t.header.logOut} text={text.logoutText} danger chevron={false} />
       </button>

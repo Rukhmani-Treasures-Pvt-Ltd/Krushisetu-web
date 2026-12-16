@@ -3,7 +3,7 @@ import { BadgeCheck, Calendar, Eye, LoaderCircle, Lock, MapPin, MessageCircle, P
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { useAccount } from '../lib/account.js'
-import { contactCredits, findContact, unlockContact, useContacts } from '../lib/buyer.js'
+import { contactCredits, findContact, hiddenNameHint, sellerName, unlockContact, useContacts } from '../lib/buyer.js'
 import { countView, useListingsById } from '../lib/cropListings.js'
 import { useT } from '../lib/i18n.js'
 import { chooseLanguageFirst } from '../lib/language.js'
@@ -223,6 +223,9 @@ function ListingDialog({ listing, from, onClose }) {
   const modal = useModal(onClose)
   const text = t.buyer.dialog
   const { source, seller } = listing
+  const account = useAccount()
+  // Private until this buyer gets the number; shown as soon as the unlock comes back.
+  const name = sellerName(listing, findContact(useContacts(account).contacts, listing))
   const title = listingTitle(source, t.categories[source.category])
   const group = t.exploreCategories[listing.category] ?? listing.variety
   const unit = t.units[listing.unitId]
@@ -311,16 +314,21 @@ function ListingDialog({ listing, from, onClose }) {
                 <img src={seller.photo} alt="" className="size-11 shrink-0 rounded-full object-cover" />
               ) : (
                 <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary-soft font-bold text-primary" aria-hidden="true">
-                  {(seller.name ?? t.card.farmer)[0]}
+                  {(name ?? t.card.farmer)[0]}
                 </span>
               )}
               <div className="min-w-0">
                 <p className="flex items-center gap-1 font-semibold">
-                  {seller.name ?? t.card.farmer}
+                  {name ?? t.card.farmer}
                   {seller.verified && <BadgeCheck className="size-4 text-primary" role="img" aria-label={t.card.verifiedSeller} />}
                 </p>
                 <p className="flex items-center text-xs text-muted">
-                  {seller.rating != null ? (
+                  {!name ? (
+                    <>
+                      <Lock className="mr-1 size-3" aria-hidden="true" />
+                      {hiddenNameHint(t.card, account)}
+                    </>
+                  ) : seller.rating != null ? (
                     <>
                       <Star className="mr-0.5 size-3 fill-amber-400 text-amber-400" role="img" aria-label={t.card.rating} />
                       {seller.rating}

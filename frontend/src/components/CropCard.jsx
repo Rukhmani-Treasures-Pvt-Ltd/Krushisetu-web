@@ -2,7 +2,7 @@ import { BadgeCheck, Heart, Lock, MapPin, MessageCircle, Phone, Sprout, Star, Tr
 import { Link, useNavigate } from 'react-router'
 import { listingTitle } from '../data/sellOptions.js'
 import { useAccount } from '../lib/account.js'
-import { findContact, toggleSaved, useContacts, useSaved } from '../lib/buyer.js'
+import { findContact, hiddenNameHint, sellerName as nameOf, toggleSaved, useContacts, useSaved } from '../lib/buyer.js'
 import { useT } from '../lib/i18n.js'
 import { useTilt } from '../lib/motion.js'
 import { useListingLink } from '../lib/listingLink.js'
@@ -27,8 +27,9 @@ function CropCard({ listing, sponsored = false, row = false }) {
   const name = source ? listingTitle(source, t.categories[source.category]) : listing.name
   const variety = source ? (t.exploreCategories[listing.category] ?? listing.variety) : listing.variety
   const unit = t.units[listing.unitId ?? 'quintal']
-  // Signed-out visitors don't get the farmer's name from the server.
-  const sellerName = seller.name ?? t.card.farmer
+  // The name stays private until this buyer gets the farmer's number.
+  const knownName = nameOf(listing, contact)
+  const sellerName = knownName ?? t.card.farmer
   const rowGap = sponsored ? 'mt-2' : 'mt-3'
 
   return (
@@ -111,7 +112,7 @@ function CropCard({ listing, sponsored = false, row = false }) {
             <img src={seller.photo} alt="" loading="lazy" className="size-8 shrink-0 rounded-full" />
           ) : (
             <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary" aria-hidden="true">
-              {seller.name ? seller.name[0] : <UserRound className="size-4" />}
+              {knownName ? knownName[0] : <UserRound className="size-4" />}
             </span>
           )}
           <div>
@@ -119,10 +120,10 @@ function CropCard({ listing, sponsored = false, row = false }) {
               {sellerName}
               {seller.verified && <BadgeCheck className="size-3.5 text-primary" role="img" aria-label={t.card.verifiedSeller} />}
             </p>
-            {!seller.name ? (
+            {!knownName ? (
               <p className="flex items-center gap-1 text-xs">
                 <Lock className="size-3" aria-hidden="true" />
-                {t.card.nameHidden}
+                {hiddenNameHint(t.card, account)}
               </p>
             ) : seller.rating != null ? (
               <p className="flex items-center text-xs">

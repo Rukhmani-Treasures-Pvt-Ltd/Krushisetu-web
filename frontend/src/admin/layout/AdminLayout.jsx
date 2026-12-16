@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, CalendarDays, ChevronDown, Database, LogOut, Menu as MenuIcon, Search, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import Logo from '../../components/Logo.jsx'
-import { setCollection, useDb } from '../lib/db.js'
 import { date, dateTime, initials } from '../lib/format.js'
 import { listingStatusLabels, roleLabel } from '../lib/live.js'
-import { useServer } from '../lib/server.js'
+import { useNotificationList } from '../../lib/notifications.js'
+import { staffNotifications, staffText } from '../lib/notifications.js'
+import { refresh, useServer } from '../lib/server.js'
 import { adminLogOut, adminRoleLabel, useAdmin } from '../lib/session.js'
 import { ConfirmHost, Menu, Toaster } from '../ui/Overlay.jsx'
 import { localPaths, nav } from './nav.js'
@@ -164,9 +165,9 @@ function GlobalSearch() {
   )
 }
 
-function NotificationsMenu({ notifications }) {
-  const unread = notifications.filter((n) => !n.read).length
-  const markAll = () => setCollection('notifications', (list) => list.map((n) => ({ ...n, read: true })))
+// The bell: the newest staff alerts from the server (lib/notifications.js).
+function NotificationsMenu() {
+  const unread = staffNotifications.useUnreadCount()
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   useEffect(() => {
@@ -189,51 +190,66 @@ function NotificationsMenu({ notifications }) {
         className="relative grid size-10 place-items-center rounded-full text-gray-600 hover:bg-gray-100"
       >
         <Bell className="size-5" aria-hidden="true" />
-        {unread > 0 && <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{unread}</span>}
+        {unread > 0 && <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>}
       </button>
-      {open && (
-        <div className="absolute top-full right-0 z-40 mt-1 w-80 rounded-xl border border-gray-200 bg-white shadow-lg">
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-            <p className="font-bold text-gray-900">Notifications</p>
-            {unread > 0 && (
-              <button type="button" onClick={markAll} className="text-xs font-semibold text-green-700 hover:underline">
-                Mark all as read
-              </button>
-            )}
-          </div>
-          <ul className="max-h-80 overflow-y-auto p-1">
-            {notifications.slice(0, 6).map((n) => (
+      {open && <NotificationsPanel unread={unread} close={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+function NotificationsPanel({ unread, close }) {
+  const { items, status } = useNotificationList({ pageSize: 6 }, staffNotifications)
+  return (
+    <div className="absolute top-full right-0 z-40 mt-1 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white shadow-lg">
+      <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
+        <p className="font-bold text-gray-900">Notifications</p>
+        {unread > 0 && (
+          <button type="button" onClick={() => staffNotifications.markAllRead().catch(() => {})} className="text-xs font-semibold text-green-700 hover:underline">
+            Mark all as read
+          </button>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <p role="status" className="px-4 py-6 text-center text-sm text-gray-500">
+          {status === 'loading' ? 'Loading…' : status === 'error' ? 'Could not load notifications.' : "You're all caught up."}
+        </p>
+      ) : (
+        <ul className="max-h-80 overflow-y-auto p-1">
+          {items.map((n) => {
+            const { title, text } = staffText(n)
+            return (
               <li key={n.id}>
                 <Link
-                  to={n.link}
+                  to={n.link || '/admin/notifications'}
                   onClick={() => {
-                    setOpen(false)
-                    setCollection('notifications', (list) => list.map((x) => (x.id === n.id ? { ...x, read: true } : x)))
+                    close()
+                    if (!n.read) staffNotifications.markRead(n.id).catch(() => {})
                   }}
                   className="flex gap-2 rounded-lg px-3 py-2 hover:bg-gray-50"
                 >
                   <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-green-600'}`} aria-hidden="true" />
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-gray-900">{n.title}</span>
-                    <span className="block truncate text-xs text-gray-600">{n.text}</span>
-                    <span className="block text-[11px] text-gray-400">{dateTime(n.at)}</span>
+                    <span className="block text-sm font-semibold text-gray-900">{title}</span>
+                    <span className="block truncate text-xs text-gray-600">{text}</span>
+                    <span className="block text-[11px] text-gray-400">{dateTime(n.createdAt)}</span>
                   </span>
                 </Link>
               </li>
-            ))}
-          </ul>
-          <Link to="/admin/notifications" onClick={() => setOpen(false)} className="block border-t border-gray-100 px-4 py-2.5 text-center text-sm font-semibold text-green-700 hover:bg-gray-50">
-            View all notifications
-          </Link>
-        </div>
+            )
+          })}
+        </ul>
       )}
+      <Link to="/admin/notifications" onClick={close} className="block border-t border-gray-100 px-4 py-2.5 text-center text-sm font-semibold text-green-700 hover:bg-gray-50">
+        View all notifications
+      </Link>
     </div>
   )
 }
 
 export default function AdminLayout() {
   const admin = useAdmin()
-  const db = useDb()
+  const unreadAlerts = staffNotifications.useUnreadCount()
+  const { data: tickets } = useServer('/admin/support/summary/')
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [drawer, setDrawer] = useState(false)
@@ -245,14 +261,19 @@ export default function AdminLayout() {
     setDrawer(false)
   }
   const badges = {
-    notifications: db.notifications.filter((n) => !n.read).length,
-    tickets: db.tickets.filter((t) => t.status === 'open' || t.status === 'in_progress').length,
+    notifications: unreadAlerts,
+    tickets: tickets?.needsReply ?? 0, // open tickets where the user wrote last
   }
   const local = localPaths.some((base) => matchesBase(pathname, base))
 
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
+
+  // A new staff alert may be a new ticket: count again (and on every page change).
+  useEffect(() => {
+    refresh('/admin/support/summary/')
+  }, [pathname, unreadAlerts])
 
   return (
     <div className="min-h-svh bg-[#f4f7f4] font-body text-gray-900">
@@ -294,7 +315,7 @@ export default function AdminLayout() {
                 <span className="block text-gray-500">{date(now)}</span>
               </span>
             </span>
-            <NotificationsMenu notifications={db.notifications} />
+            <NotificationsMenu />
             <Menu
               label="Account menu"
               triggerClass="rounded-full"

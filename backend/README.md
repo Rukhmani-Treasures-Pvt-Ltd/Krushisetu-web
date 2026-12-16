@@ -123,8 +123,8 @@ Run the tests with `python manage.py test listings`.
 |---|---|---|
 | `GET /api/buyer/packs/` | anyone | contact packs and prices (`CONTACT_PACKS` in settings), plus `testMode` |
 | `POST /api/buyer/packs/<id>/buy/` | buyer | adds the pack's credits. Only while `PAYMENTS_TEST_MODE` is on |
-| `POST /api/listings/<id>/unlock/` | buyer | the farmer's number. Costs 1 credit; for the next 15 days (`CONTACT_VISIBLE_DAYS`) all that farmer's listings are free. After that the number is hidden and unlocking again costs another credit. `402 no_credits` when the balance is 0 |
-| `GET /api/buyer/contacts/` | buyer | numbers unlocked in the last 15 days (each has `expiresAt`), kept even if the listing or farmer is removed |
+| `POST /api/listings/<id>/unlock/` | buyer | the farmer's number for **this listing only**. Costs 1 credit; for the next 15 days (`CONTACT_VISIBLE_DAYS`) this listing shows the number and the farmer's name for free. The same farmer's other listings stay locked and are unlocked separately (1 credit each). After 15 days the number is hidden and unlocking again costs another credit. `402 no_credits` when the balance is 0 |
+| `GET /api/buyer/contacts/` | buyer | numbers unlocked in the last 15 days, one row per unlocked listing or offer (`listingId`, `requirementId`, `expiresAt`), kept even if the listing or farmer is removed |
 | `GET /api/buyer/saved/` | signed in | `{ids, listings}`: saved ids, newest first, and the saved listings that are still active |
 | `PUT` / `DELETE /api/buyer/saved/<listingId>/` | signed in | save / unsave |
 | `GET /api/buyer/interests/` | buyer | what was learned: `{personalise, items: [{key, score}], categories: [{key, score}]}`, the top 6 crops and top 4 categories, strongest first |
@@ -134,7 +134,7 @@ Run the tests with `python manage.py test listings`.
 
 - **Credit balance:** stored as `User.contact_credits` and changed only through `buyers/credits.py`. Each change locks the buyer's row and writes a **Credit history** entry.
 - **Admin:** a Super Admin changes credits on the buyer's page in the admin panel (**Adjust Credits**), or in Django admin under **Buyers → Credit history → Add**, with a reason.
-- **Phone numbers:** a farmer's number is only ever sent to a buyer who unlocked it, and only for 15 days after the unlock. Expired unlocks are kept for the admin panel's connection history. The farmer's own listings include `contacts`, the number of buyers who got the number from that listing.
+- **Phone numbers and names:** a farmer's number is only ever sent to a buyer who unlocked it, and only for 15 days after the unlock. The farmer's name on a listing (`seller.name`) follows the same rule per listing: shown to the owner, staff, and a buyer whose unlock of that listing is still visible; `null` for everyone else. Expired unlocks are kept for the admin panel's connection history. The farmer's own listings include `contacts`, the number of buyers who got the number from that listing.
 - **Buyer interests** (Algorithm 5, `buyers/interests.py`): for signed-in buyers with `User.personalise` on (the default), searches (page 1, the same search once per 10 minutes), opened listings, saves, unlocks and requirements add 1 / 2 / 4 / 6 / 8 points to that crop, and half to its category. Points halve every 14 days, worked out when read, so there is no job to schedule. At most 50 keys are kept per buyer. Recording never fails a request. Buyers see and control it in Profile → Settings. Details: `docs/Buyer-Interest-Algorithm.md`. The home page's "Recommended for you" row (Algorithm 6, `buyers/recommend.py`) is built on it: `docs/Recommendation-Algorithm.md`.
 - **Production:** set `PAYMENTS_TEST_MODE=False`. Pack purchases and boosts are then refused until module 4 (payments) is connected.
 
@@ -153,12 +153,68 @@ Buyers post what they need; farmers send offers. Farmers never see the buyer's n
 | `GET /api/requirements/<id>/` | buyer (owner) / farmer | the owner also gets every active offer; a farmer gets `myOffer`. Hidden ones are 404 for farmers |
 | `PATCH /api/requirements/<id>/` | buyer (owner) | change fields, or `{status: open\|closed}`. `409 hidden` when staff hid it, `409 date_passed` to reopen with an old date |
 | `PUT` / `DELETE /api/requirements/<id>/offer/` | farmer | send or change `{price, quantity, listingId?, message?}` (one per farmer) / withdraw |
-| `POST /api/requirements/<id>/offers/<offerId>/unlock/` | buyer (owner) | the offering farmer's number, same rules as a listing unlock: 1 credit, free while already visible (15 days), `402 no_credits` |
+| `POST /api/requirements/<id>/offers/<offerId>/unlock/` | buyer (owner) | the offering farmer's number, same rules as a listing unlock: 1 credit, free while this offer (or the listing it is for) is already unlocked (15 days), `402 no_credits` |
 
 - **Expiry:** a requirement leaves the farmers' list the day after its needed-by date (shown as `expired`). The buyer can change the date to put it live again.
 - **Staff** can hide a requirement with a reason; the buyer sees the reason and cannot reopen it.
 
 Run the tests with `python manage.py test requirements`.
+
+## Notifications API (`notifications` app)
+
+In-app notifications for farmers, buyers and staff (full description: `docs/Notifications-Module.md`). Each one is a `kind` plus its facts (`data`); the app writes the sentence in the reader's language.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/notifications/?unread=1&page=&pageSize=` | any signed-in account | own notifications, newest first (20 a page, up to 100): `{count, unread, results: [{id, kind, data, link, read, createdAt}]}` |
+| `GET /api/notifications/unread/` | any signed-in account | `{unread}`; the app asks every minute, and due reminders and staff messages are made here |
+| `PATCH /api/notifications/<id>/` | owner | `{read: true\|false}` |
+| `DELETE /api/notifications/<id>/` | owner | hides it (a deleted reminder is not made again) |
+| `POST /api/notifications/read-all/` | any signed-in account | marks all read |
+
+- **Made on events** (`notifications/send.py`, called from the views): offers (buyer), a number taken (farmer, only a paid unlock; they learn the buyer's district only), a new requirement (up to 50 farmers who sell the crop, nearest first; else farmers in the buyer's district with the same category), staff changes to a listing, requirement or credits, and staff alerts for sign-ups, listings, requirements, packs and boosts.
+- **Made when the user opens the app** (`catch_up`, at most once a minute per user, no scheduler): boost ends within `BOOST_REMIND_HOURS` or ended (last 3 days), requirement ends today or tomorrow, and staff messages (last 30 days). Each has a `key`, unique per user, so it is made once.
+- Never breaks the action that caused it (own savepoint; errors are logged). Notifications older than 90 days are deleted.
+
+Run the tests with `python manage.py test notifications`.
+
+## Help and support API (`support` app)
+
+Help tickets: a farmer or buyer asks a question, staff answer in the admin panel (full description: `docs/Support-Module.md`).
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/support/tickets/?show=active\|done&page=` | farmer, buyer | own tickets, latest activity first (20 a page): `{id, topic, subject, status, waitingOn, createdAt, updatedAt, last}` |
+| `POST /api/support/tickets/` | farmer, buyer | `{topic, subject (5–120), message (10–2000)}` → 201 with the conversation. `409 too_many_open` at 5 open tickets |
+| `GET /api/support/tickets/<id>/` | owner | the ticket and its messages `[{id, kind: user\|staff\|event, by, text, at}]` (internal notes left out) |
+| `POST /api/support/tickets/<id>/messages/` | owner | `{text}`; reopens a resolved ticket. `409 ticket_closed` on a closed one |
+| `POST /api/support/tickets/<id>/close/` | owner | the problem is solved |
+
+- **Status:** `open` → `in_progress` (first staff reply) → `resolved` → `closed` (by the user, by staff, or by itself 7 days after `resolved`, checked when a ticket list opens; no scheduler). `waitingOn` says whose turn it is.
+- Status changes are saved in the conversation as event codes (`status:resolved`, `reopened`, `auto_closed`, …) that the app translates. Priority and assignment lines and notes are staff only.
+- **Notifications:** `ticket_reply` and `ticket_status` for the user; `new_ticket` (all staff), `ticket_message` (the assignee, or all staff) and `ticket_assigned` for staff.
+- Rate limits per user: `support_ticket` 10 a day, `support_message` 60 an hour. Payment tickets start at high priority.
+
+Run the tests with `python manage.py test support`.
+
+## Blog and FAQ API (`content` app)
+
+Blog posts and FAQs that staff write in the admin panel and everyone reads on the website (full description: `docs/Content-Module.md`).
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/content/articles/?category=&language=&page=` | anyone | published posts, newest first (12 a page): `{id, slug, title, excerpt, category, language, cover, author, publishDate, readMinutes}` |
+| `GET /api/content/articles/<slug>/` | anyone | one published post with `body` (Markdown) and `related` (3 from its category). Counts one view per reader per day. Drafts and scheduled posts: 404 |
+| `GET /api/content/faqs/?category=` | anyone | active FAQs in category order, then position: `{id, category, text: {en, hi?, mr?: {question, answer}}}` |
+| `GET /api/content/faqs/?q=` | anyone | up to 5 FAQs that answer the question, best first, each with `score` (0–1) |
+| `POST /api/content/faqs/<id>/vote/` | anyone | `{helpful: true\|false}`: "Was this helpful?" |
+
+- **Status:** posts are stored as `draft` or `published` with a `publish_date`. A published post with a future date shows as **scheduled** and appears on the website on that day (`Article.live()`; no scheduler).
+- **FAQ search** (`content/search.py`): words in the question score 3, words only in the answer score 1, prefixes of 4+ letters match ("listing" ~ "listings"), common English/Hindi/Marathi words are ignored, and the best language version counts.
+- Covers are checked and resized like listing photos (longest side 1600 px) into `media/content/`.
+- Rate limit: `faq_vote` 30 an hour per reader.
+
+Run the tests with `python manage.py test content`.
 
 ## Places API (`places` app)
 
@@ -207,6 +263,18 @@ Used by the React admin panel (`/admin`). Every endpoint needs a **staff** accou
 | `GET /api/admin/staff/` | staff | staff accounts |
 | `POST /api/admin/staff/`, `PATCH /api/admin/staff/<id>/` | Super Admin | add `{name, email, phone, password, isSuperuser}` / change name, role, password or active. Not your own account |
 | `GET /api/admin/activity/` | staff | recent staff actions |
+| `GET /api/admin/broadcasts/` | staff | messages sent to users, newest first: `{title, message, audience, state, district, reach, delivered, sentBy, sentAt}` (`delivered` = users who have opened the app since) |
+| `POST /api/admin/broadcasts/` | staff | `{title (60), message (300), audience: all\|farmer\|buyer, state?, district?}`: each matching user gets it in the app the next time they open it (within 30 days). A district needs its state |
+| `GET /api/admin/broadcasts/reach/?audience=&state=&district=` | staff | `{reach}`: active users a message would be for |
+| `GET /api/admin/support/tickets/` | staff | every help ticket, latest activity first: `{id, topic, subject, status, priority, waitingOn, user, assignee, replies, createdAt, updatedAt, resolvedAt, closedAt, last}` |
+| `GET /api/admin/support/tickets/<id>/` | staff | the ticket, the user's details, `otherTickets` and every message (with `internal`) |
+| `PATCH /api/admin/support/tickets/<id>/` | staff | any of `{status, priority, assigneeId (active staff, or null)}`; the user is told when it is resolved or closed |
+| `POST /api/admin/support/tickets/<id>/messages/` | staff | `{text, note?, resolve?}`: a reply (takes an unassigned ticket; `resolve` also resolves it) or an internal note |
+| `GET /api/admin/support/summary/` | staff | `{needsReply, open, inProgress, highOpen, unassigned, mine, resolved, closed}`; `needsReply` is the sidebar badge |
+| `GET /api/admin/content/articles/` | staff | every post (drafts and scheduled too), last changed first: `{id, title, slug, excerpt, content, category, language, status: draft\|scheduled\|published, publishedAt, author, image, views, createdAt, updatedAt, updatedBy}` |
+| `POST /api/admin/content/articles/`, `PATCH/DELETE …/<id>/` | staff | `{title, slug?, excerpt?, content, category, language?, status, publishedAt?, author?}`. Scheduled needs a date after today; published without a date = today. `PATCH` changes only the fields sent |
+| `POST/DELETE /api/admin/content/articles/<id>/cover/` | staff | set the cover (`multipart image`) / remove it |
+| `GET/POST /api/admin/content/faqs/`, `GET/PATCH/DELETE …/<id>/` | staff | FAQs with optional `questionHi/answerHi/questionMr/answerMr` (both halves or neither), `status: active\|inactive`, `position`, and the votes `helpfulYes`, `helpfulNo` |
 | `GET /api/admin/search-gaps/` | staff | "Searched, Not Listed" (Algorithm 8): searches no active listing matched, last searched first: `{text, items, searches, nowListed, firstSearchedAt, lastSearchedAt}`. `nowListed` = active listings of its crops now (null when no crop was recognised) |
 
 - **Activity log:** every block, credit change, listing or requirement status change and staff change is saved with who did it (`adminpanel.Activity`, read-only in Django admin).
@@ -227,6 +295,9 @@ backend/
   requirements/ buyer requirements and farmers' offers (see above)
   places/      districts, talukas and villages of India (see above)
   adminpanel/  admin panel API and staff activity log (see above)
+  notifications/ in-app notifications and staff messages (see above)
+  support/     help tickets: questions from farmers and buyers, staff replies (see above)
+  content/     blog posts and FAQs, FAQ search (see above)
   media/       uploaded photos (development only, not committed)
   scripts/     setup-wsl-services.sh
   .env         local secrets (not committed)

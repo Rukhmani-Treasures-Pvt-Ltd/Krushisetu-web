@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from core.photos import PhotoError, process_photo
+from notifications import send as alerts
 
 from . import otp
 from .models import User
@@ -156,6 +157,7 @@ class SignupView(APIView):
             raise ValidationError(e.message_dict) from None
         except IntegrityError:  # two sign-ups for the same number at the same moment
             return registered
+        alerts.user_joined(user)  # staff
         return Response(signed_in(request, user), status=status.HTTP_201_CREATED)
 
 

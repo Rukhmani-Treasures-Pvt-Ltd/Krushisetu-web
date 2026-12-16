@@ -146,16 +146,41 @@ class ListingApiTests(TestCase):
         self.assertEqual(ids(self.client.get(url, {'sort': 'price-high'})), [old['id'], new['id']])
         self.assertEqual(self.client.get(url, {'pageSize': 1}).data['count'], 2)
 
-    def test_seller_name_only_for_signed_in_users(self):
+    def test_seller_name_only_after_the_buyer_gets_the_number(self):
+        from datetime import timedelta
+
+        from buyers.models import ContactUnlock
+
         listing = self.create().data
         detail = reverse('listings:detail', args=[listing['id']])
+        names = lambda: (self.client.get(reverse('listings:list')).data['results'][0]['seller'], self.client.get(detail).data['seller'])
+        hidden, shown = {'name': None}, {'name': 'Kishan Singh'}
+        self.assertEqual(names(), (shown, shown))  # the farmer's own listing
         self.logout()
-        self.assertEqual(self.client.get(reverse('listings:list')).data['results'][0]['seller'], {'name': None})
-        self.assertEqual(self.client.get(detail).data['seller'], {'name': None})
+        self.assertEqual(names(), (hidden, hidden))
         self.assertNotIn('Kishan', self.client.get(reverse('listings:list')).content.decode())
+        self.login(self.other)  # another farmer
+        self.assertEqual(names(), (hidden, hidden))
+        self.login(self.buyer)  # a buyer without the number
+        self.assertEqual(names(), (hidden, hidden))
+        self.assertNotIn('Kishan', self.client.get(detail).content.decode())
+        unlock = ContactUnlock.objects.create(buyer=self.buyer, farmer=self.farmer, listing_id=listing['id'], farmer_name='Kishan Singh',
+                                              phone=self.farmer.phone, crop_category='wheat', crop_variety='Sharbati')
+        self.assertEqual(names(), (shown, shown))
+        # Only on that listing: the same farmer's other crop stays private.
+        second = self.create(variety='Lokwan').data
         self.login(self.buyer)
-        self.assertEqual(self.client.get(reverse('listings:list')).data['results'][0]['seller'], {'name': 'Kishan Singh'})
-        self.assertEqual(self.client.get(detail).data['seller'], {'name': 'Kishan Singh'})
+        other_detail = self.client.get(reverse('listings:detail', args=[second['id']]))
+        self.assertEqual(other_detail.data['seller'], hidden)
+        self.assertNotIn('Kishan', other_detail.content.decode())
+        rows = {r['id']: r['seller'] for r in self.client.get(reverse('listings:list')).data['results']}
+        self.assertEqual((rows[listing['id']], rows[second['id']]), (shown, hidden))
+        unlock.expires_at = timezone.now() - timedelta(minutes=1)  # the unlock ran out: private again
+        unlock.save(update_fields=['expires_at'])
+        self.assertEqual(names(), (hidden, hidden))
+        staff = User.objects.create_user(phone='+919876500009', role='staff', name='Staff', email='staff@example.invalid', password='x-Pass-123!')
+        self.login(staff)
+        self.assertEqual(self.client.get(detail).data['seller'], shown)
 
     def test_detail_visibility(self):
         listing = self.create().data

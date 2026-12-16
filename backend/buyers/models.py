@@ -47,9 +47,10 @@ class ContactUnlockQuerySet(models.QuerySet):
 
 
 class ContactUnlock(models.Model):
-    """A buyer got a farmer's number. It covers all that farmer's listings and stays visible for
-    CONTACT_VISIBLE_DAYS; after that the buyer has to unlock it again (a new row, so every paid
-    unlock is kept). At most one visible unlock per buyer and farmer (checked in UnlockView).
+    """A buyer got a farmer's number for one listing (or one offer on a requirement). It covers only
+    that listing, not the farmer's other listings, and stays visible for CONTACT_VISIBLE_DAYS; after
+    that the buyer has to unlock it again (a new row, so every paid unlock is kept). At most one
+    visible unlock per buyer and listing or offer (checked in buyers.views.unlock_farmer).
 
     The farmer's name, number and crop are copied, so the contact stays even if the listing
     or the account is removed later.

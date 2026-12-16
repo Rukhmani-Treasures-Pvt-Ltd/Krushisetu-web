@@ -84,11 +84,34 @@ class ListingSerializer(serializers.ModelSerializer):
         url = request.build_absolute_uri if request else (lambda path: path)
         return [{'id': photo.id, 'url': url(photo.image.url)} for photo in listing.photos.all()]
 
+    def _unlocked_listings(self):
+        """Listings whose number the signed-in buyer can see now (an unlock covers one listing, not
+        the farmer's others). Worked out once per response: the context dict is shared by every
+        listing in a list, so a page of 20 costs one query, not 20."""
+        context = self.context
+        if 'unlocked_listings' not in context:
+            from buyers.models import ContactUnlock
+
+            request = context.get('request')
+            user = request.user if request else None
+            listings = set()
+            if user is not None and user.is_authenticated and user.role == 'buyer':
+                listings = set(ContactUnlock.objects.visible().filter(buyer=user, listing__isnull=False).values_list('listing_id', flat=True))
+            context['unlocked_listings'] = listings
+        return context['unlocked_listings']
+
     def get_seller(self, listing):
-        """The farmer's name is only for signed-in users; visitors see the crop, not who sells it."""
+        """The farmer's name is private until a buyer gets the number. Shown to: the farmer who owns
+        the listing, staff, and a buyer whose unlock of THIS listing is still visible (unlocking one
+        crop does not show the name on the farmer's other crops). Everyone else gets null."""
         request = self.context.get('request')
-        signed_in = request is None or request.user.is_authenticated
-        return {'name': listing.owner.name if signed_in else None}
+        if request is None:  # used inside the server, not in a reply to someone
+            return {'name': listing.owner.name}
+        user = request.user
+        shown = user.is_authenticated and (
+            user.id == listing.owner_id or user.role == 'staff' or listing.id in self._unlocked_listings()
+        )
+        return {'name': listing.owner.name if shown else None}
 
     def get_contacts(self, listing):
         """How many buyers got the number from this listing. Only for the farmer who owns it."""

@@ -52,9 +52,9 @@ function NotFound() {
   )
 }
 
-// Dashboard, farmers, buyers, listings, connections, transactions, plans, staff and buyer
-// requirements read the live database (Django /api/admin/). Analytics, reports, notifications,
-// content and support are ready but not connected yet: they use an empty local store (lib/db.js).
+// Dashboard, farmers, buyers, listings, connections, transactions, plans, staff, buyer
+// requirements, notifications, support and content read the live database (Django /api/admin/).
+// Analytics and reports are ready but not connected yet: they use an empty local store (lib/db.js).
 export default function AdminApp() {
   const ready = useDbReady()
   if (!ready)

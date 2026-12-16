@@ -9,6 +9,13 @@ import ComingSoonPage from './pages/ComingSoonPage.jsx'
 import ExplorePage from './pages/ExplorePage.jsx'
 import LandingPage from './pages/LandingPage.jsx'
 import PolicyPage from './pages/PolicyPage.jsx'
+import NotificationsPage from './pages/NotificationsPage.jsx'
+import ArticlePage from './pages/content/ArticlePage.jsx'
+import BlogPage from './pages/content/BlogPage.jsx'
+import FaqPage from './pages/content/FaqPage.jsx'
+import AskPage from './pages/help/AskPage.jsx'
+import HelpPage from './pages/help/HelpPage.jsx'
+import TicketPage from './pages/help/TicketPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import LanguagePage from './pages/auth/LanguagePage.jsx'
 import LoginPage from './pages/auth/LoginPage.jsx'
@@ -138,6 +145,13 @@ const router = createBrowserRouter([
       { path: '/requirements/:id/edit', element: <BuyerOnly page={RequirementFormPage} /> },
       { path: '/requirements/:id', element: <ByRole buyer={BuyerRequirementPage} farmer={FarmerRequirementPage} /> },
       { path: '/profile', element: <SignedInOnly page={ProfilePage} /> },
+      { path: '/notifications', element: <SignedInOnly page={NotificationsPage} /> },
+      { path: '/help', element: <SignedInOnly page={HelpPage} /> },
+      { path: '/help/new', element: <SignedInOnly page={AskPage} /> },
+      { path: '/help/:id', element: <SignedInOnly page={TicketPage} /> },
+      { path: '/blog', element: <BlogPage /> },
+      { path: '/blog/:slug', element: <ArticlePage /> },
+      { path: '/faq', element: <FaqPage /> },
       { path: '/privacy', element: <PolicyPage kind="privacy" /> },
       { path: '/terms', element: <PolicyPage kind="terms" /> },
       { path: '*', element: <ComingSoonPage /> },

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Calendar, ChevronRight, FileText, Languages, LogOut, Mail, MapPin, Package, Pencil, Phone, Plus, ShieldCheck, Zap } from 'lucide-react'
+import { Calendar, ChevronRight, FileText, Languages, LifeBuoy, LogOut, MapPin, Package, Pencil, Phone, Plus, ShieldCheck, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import MyListingCard, { EmptyListings } from '../components/MyListingCard.jsx'
 import { card, DetailsForm, OptionList, PhotoPicker } from '../components/ProfileParts.jsx'
@@ -47,7 +47,7 @@ function FarmerProfile({ account }) {
   const policyOptions = [
     { label: t.profile.privacyPolicy, href: '/privacy', icon: ShieldCheck, color: 'bg-primary-soft text-primary' },
     { label: t.profile.terms, href: '/terms', icon: FileText, color: 'bg-slate-100 text-slate-600' },
-    { label: t.profile.contactSupport, href: 'mailto:support@krushisetu.com', icon: Mail, color: 'bg-rose-50 text-rose-600' },
+    { label: t.support.title, href: '/help', icon: LifeBuoy, color: 'bg-rose-50 text-rose-600' },
   ]
 
   return (

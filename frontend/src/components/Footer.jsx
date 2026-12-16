@@ -22,6 +22,8 @@ const columns = [
   {
     title: 'contact',
     links: [
+      { label: 'faq', href: '/faq' },
+      { label: 'blog', href: '/blog' },
       { text: 'support@krushisetu.com', href: 'mailto:support@krushisetu.com' },
       { text: '+91 888 888 8888', href: 'tel:+918888888888' },
     ],
