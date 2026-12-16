@@ -180,6 +180,14 @@ def boost_bought(listing, plan, until, test_mode):
     }, link=f'/admin/listings/{listing.pk}')
 
 
+def payment_refunded(payment):
+    """The buyer or farmer: their payment was refunded (by staff, or automatically)."""
+    notify(payment.user, Notification.Kind.PAYMENT_REFUNDED, {
+        'kind': payment.kind, 'item': payment.item, 'amount': payment.amount, 'crop': payment.listing_title,
+        'credits': payment.refund_result.get('credits'), 'hours': payment.refund_result.get('hours'), 'test': payment.test,
+    }, link='/payments')
+
+
 # ---------- help tickets (support/flow.py) ----------
 
 def ticket_facts(ticket):

@@ -56,6 +56,13 @@ const en = {
     broadcast: (d) => ({ title: d.title, text: d.message }),
     ticket_reply: (d) => ({ title: d.resolved ? 'Support answered and solved your question' : 'Support answered your question', text: d.subject }),
     ticket_status: (d) => ({ title: d.status === 'closed' ? 'Your question was closed' : 'Your question was marked solved', text: `${d.subject}. Write again if you still need help.` }),
+    payment_refunded: (d, f) => ({
+      title: `Refund of ${f.money(d.amount)}${d.test ? ' (test payment)' : ''}`,
+      text:
+        d.kind === 'boost'
+          ? `Your boost${d.crop ? ` for ${d.crop}` : ''} was refunded and has ended.`
+          : `Your contact pack payment was refunded.${d.credits ? ` ${d.credits} unused credit${d.credits === 1 ? ' was' : 's were'} removed.` : ''}`,
+    }),
   },
   fallback: { title: 'Update from KrushiSetu', text: '' },
 }
@@ -113,6 +120,13 @@ const hi = {
     broadcast: (d) => ({ title: d.title, text: d.message }),
     ticket_reply: (d) => ({ title: d.resolved ? 'सहायता टीम ने जवाब दिया और समस्या हल की' : 'सहायता टीम ने आपके सवाल का जवाब दिया', text: d.subject }),
     ticket_status: (d) => ({ title: d.status === 'closed' ? 'आपका सवाल बंद किया गया' : 'आपका सवाल हल माना गया', text: `${d.subject}। अगर अभी भी मदद चाहिए तो फिर लिखें।` }),
+    payment_refunded: (d, f) => ({
+      title: `${f.money(d.amount)} का रिफंड${d.test ? ' (टेस्ट भुगतान)' : ''}`,
+      text:
+        d.kind === 'boost'
+          ? `${d.crop ? `${d.crop} के लिए ` : ''}आपका बूस्ट रिफंड हुआ और खत्म हो गया।`
+          : `आपके कॉन्टैक्ट पैक का भुगतान रिफंड हुआ।${d.credits ? ` ${d.credits} बचे हुए क्रेडिट हटाए गए।` : ''}`,
+    }),
   },
   fallback: { title: 'कृषिसेतु से अपडेट', text: '' },
 }
@@ -170,6 +184,13 @@ const mr = {
     broadcast: (d) => ({ title: d.title, text: d.message }),
     ticket_reply: (d) => ({ title: d.resolved ? 'मदत टीमने उत्तर दिले आणि समस्या सोडवली' : 'मदत टीमने तुमच्या प्रश्नाला उत्तर दिले', text: d.subject }),
     ticket_status: (d) => ({ title: d.status === 'closed' ? 'तुमचा प्रश्न बंद केला' : 'तुमचा प्रश्न सुटला असे नोंदवले', text: `${d.subject}. अजून मदत हवी असल्यास पुन्हा लिहा.` }),
+    payment_refunded: (d, f) => ({
+      title: `${f.money(d.amount)} परत केले${d.test ? ' (टेस्ट पेमेंट)' : ''}`,
+      text:
+        d.kind === 'boost'
+          ? `${d.crop ? `${d.crop} साठीचा ` : ''}तुमचा बूस्ट परत केला गेला आणि संपला.`
+          : `तुमच्या कॉन्टॅक्ट पॅकचे पेमेंट परत केले गेले.${d.credits ? ` ${d.credits} न वापरलेले क्रेडिट काढले.` : ''}`,
+    }),
   },
   fallback: { title: 'कृषिसेतूकडून अपडेट', text: '' },
 }

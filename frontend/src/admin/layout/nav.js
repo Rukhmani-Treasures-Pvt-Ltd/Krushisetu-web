@@ -1,10 +1,9 @@
 import {
   BarChart3, Bell, CreditCard, FileText, Handshake, LayoutDashboard, LifeBuoy, Newspaper, SearchX, ShieldCheck, ShoppingBasket, Sprout,
-  Store, Tractor, Users, WalletCards,
+  ReceiptIndianRupee, Store, Tractor, Users, WalletCards,
 } from 'lucide-react'
 
 // The sidebar. Each group lists every screen of its module.
-// `local`: not connected to the server yet (empty local store in this browser, see lib/db.js).
 export const nav = [
   { label: 'Dashboard', icon: LayoutDashboard, to: '/admin' },
   {
@@ -30,7 +29,14 @@ export const nav = [
     label: 'Transactions', icon: CreditCard, base: '/admin/transactions',
     items: [
       ['All Transactions', '/admin/transactions'], ['Packs Bought', '/admin/transactions?tab=pack'], ['Numbers Unlocked', '/admin/transactions?tab=unlock'],
-      ['Staff Changes', '/admin/transactions?tab=staff'],
+      ['Staff Changes', '/admin/transactions?tab=staff'], ['Refunds', '/admin/transactions?tab=refund'],
+    ],
+  },
+  {
+    label: 'Payments', icon: ReceiptIndianRupee, base: '/admin/payments',
+    items: [
+      ['All Payments', '/admin/payments'], ['Paid', '/admin/payments?tab=paid'], ['Failed', '/admin/payments?tab=failed'],
+      ['Abandoned', '/admin/payments?tab=abandoned'], ['Refunded', '/admin/payments?tab=refunded'],
     ],
   },
   { label: 'Plans & Pricing', icon: WalletCards, to: '/admin/plans' },
@@ -40,18 +46,18 @@ export const nav = [
     items: [['All Requirements', '/admin/requirements'], ['Open', '/admin/requirements?tab=open'], ['Hidden', '/admin/requirements?tab=hidden']],
   },
   {
-    label: 'Analytics', icon: BarChart3, base: '/admin/analytics', local: true,
+    label: 'Analytics', icon: BarChart3, base: '/admin/analytics',
     items: [
       ['Overview', '/admin/analytics'], ['Users', '/admin/analytics/users'], ['Crops', '/admin/analytics/crops'], ['Requirements', '/admin/analytics/requirements'],
-      ['Connections', '/admin/analytics/connections'], ['Revenue', '/admin/analytics/revenue'], ['Subscriptions', '/admin/analytics/subscriptions'], ['Performance', '/admin/analytics/performance'],
+      ['Connections', '/admin/analytics/connections'], ['Revenue', '/admin/analytics/revenue'], ['Packs & Boosts', '/admin/analytics/plans'], ['Performance', '/admin/analytics/performance'],
     ],
   },
   {
-    label: 'Reports', icon: FileText, base: '/admin/reports', local: true,
+    label: 'Reports', icon: FileText, base: '/admin/reports',
     items: [
-      ['Overview', '/admin/reports'], ['User Reports', '/admin/reports/users'], ['Crop Reports', '/admin/reports/crops'], ['Transaction Reports', '/admin/reports/transactions'],
-      ['Revenue Reports', '/admin/reports/revenue'], ['Subscription Reports', '/admin/reports/subscriptions'], ['Connection Reports', '/admin/reports/connections'],
-      ['Requirement Reports', '/admin/reports/requirements'], ['Custom Reports', '/admin/reports/custom'],
+      ['Overview', '/admin/reports'], ['User Reports', '/admin/reports/users'], ['Crop Reports', '/admin/reports/crops'], ['Requirement Reports', '/admin/reports/requirements'],
+      ['Connection Reports', '/admin/reports/connections'], ['Credit History', '/admin/reports/credits'], ['Revenue Reports', '/admin/reports/revenue'],
+      ['Boost Reports', '/admin/reports/boosts'], ['Custom Reports', '/admin/reports/custom'],
     ],
   },
   { label: 'Notifications', icon: Bell, to: '/admin/notifications', badge: 'notifications' },
@@ -61,6 +67,3 @@ export const nav = [
   },
   { label: 'Support', icon: LifeBuoy, to: '/admin/support', badge: 'tickets' },
 ]
-
-// Paths of the sections that are not connected to the server yet.
-export const localPaths = nav.filter((group) => group.local).flatMap((group) => [group.base ?? group.to].flat())

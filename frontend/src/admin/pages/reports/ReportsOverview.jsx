@@ -1,42 +1,32 @@
-import { ArrowRight, CreditCard, Download, FileText, Handshake, IndianRupee, Plus, ShoppingBasket, Sprout, Trash2, Users, WalletCards } from 'lucide-react'
+import { ArrowRight, Coins, FileText, Handshake, IndianRupee, Plus, Rocket, ShoppingBasket, Sprout, Trash2, Users } from 'lucide-react'
 import { Link } from 'react-router'
-import { confirmAction } from '../../lib/confirm.js'
-import { downloadCsv } from '../../lib/csv.js'
-import { removeRecord, useDb } from '../../lib/db.js'
-import { inRange, rangeLabels } from '../../lib/derive.js'
-import { date, fmt } from '../../lib/format.js'
-import { rangeIdFromLabel, reportInfo, sources } from '../../lib/reports.js'
-import { toast } from '../../lib/toast.js'
+import { date, fmt, rangeLabels } from '../../lib/format.js'
+import { deleteReport, reportInfo, SAVED_PATH, savedReportLink, sources } from '../../lib/reports.js'
+import { useServer } from '../../lib/server.js'
+import { useAdmin } from '../../lib/session.js'
 import { Card, LinkButton, PageHeader } from '../../ui/basics.jsx'
 import { Pill } from '../../ui/Badge.jsx'
 import { DataTable } from '../../ui/DataTable.jsx'
+import { LoadError } from '../../ui/Live.jsx'
 
-const icons = { users: Users, crops: Sprout, transactions: CreditCard, revenue: IndianRupee, subscriptions: WalletCards, connections: Handshake, requirements: ShoppingBasket }
+const icons = { users: Users, crops: Sprout, requirements: ShoppingBasket, connections: Handshake, credits: Coins, revenue: IndianRupee, boosts: Rocket }
 const tones = {
-  users: 'bg-green-100 text-green-700', crops: 'bg-lime-100 text-lime-700', transactions: 'bg-blue-100 text-blue-700', revenue: 'bg-violet-100 text-violet-700',
-  subscriptions: 'bg-amber-100 text-amber-700', connections: 'bg-teal-100 text-teal-700', requirements: 'bg-orange-100 text-orange-700',
+  users: 'bg-green-100 text-green-700', crops: 'bg-lime-100 text-lime-700', requirements: 'bg-orange-100 text-orange-700', connections: 'bg-teal-100 text-teal-700',
+  credits: 'bg-blue-100 text-blue-700', revenue: 'bg-violet-100 text-violet-700', boosts: 'bg-amber-100 text-amber-700',
 }
 
-function savedReportLink(r) {
-  if (r.type === 'custom') return `/admin/reports/custom?report=${r.id}`
-  const range = r.range in rangeLabels ? r.range : rangeIdFromLabel[r.range] ?? '30d'
-  const params = new URLSearchParams()
-  if (range !== '30d') params.set('range', range)
-  if (r.group) params.set('group', r.group)
-  return `/admin/reports/${r.type}${params.size ? `?${params}` : ''}`
-}
-
-// Reports overview (RP01): every report type and the reports saved by staff.
+// Reports overview: every report and the reports saved by staff (shared by everyone).
 export default function ReportsOverview() {
-  const db = useDb()
-  const all = sources(db)
-  const recent = (type) => all[type].rows().filter((row) => inRange(row[all[type].dateField], '30d')).length
+  const admin = useAdmin()
+  const counts = useServer('/admin/reports/summary/').data
+  const saved = useServer(SAVED_PATH)
+  const canChange = (r) => admin?.isSuperuser || r.createdById === admin?.id
 
   return (
     <div>
       <PageHeader
         title="Reports"
-        subtitle="Generate, view and export reports on every part of the platform."
+        subtitle="View, group and export records from every part of the platform."
         crumbs={[['Dashboard', '/admin'], ['Reports']]}
         actions={
           <LinkButton to="/admin/reports/custom" icon={Plus}>
@@ -57,7 +47,7 @@ export default function ReportsOverview() {
               <p className="mt-1 flex-1 text-sm text-gray-600">{text}</p>
               <p className="mt-4 flex items-center justify-between text-sm">
                 <span className="text-gray-500">
-                  <strong className="text-gray-900">{fmt(recent(type))}</strong> {all[type].noun} in 30 days
+                  <strong className="text-gray-900">{counts ? fmt(counts[type]) : '…'}</strong> {sources[type].noun} in 30 days
                 </span>
                 <ArrowRight className="size-4 text-green-700 transition group-hover:translate-x-0.5" aria-hidden="true" />
               </p>
@@ -71,56 +61,47 @@ export default function ReportsOverview() {
         </Link>
       </div>
 
-      <Card title="Saved Reports" subtitle="Open a saved report with its period and grouping" bodyClass="pt-1">
-        <DataTable
-          noun="saved reports"
-          rows={[...db.savedReports].reverse()}
-          empty={<p className="py-8 text-center text-sm text-gray-500">No saved reports yet. Use Save on any report.</p>}
-          columns={[
-            { key: 'name', label: 'Report Name', render: (r) => <Link className="font-semibold text-gray-900 hover:text-green-700 hover:underline" to={savedReportLink(r)}>{r.name}</Link>, sort: (r) => r.name },
-            { key: 'type', label: 'Type', render: (r) => <Pill tone={r.type === 'custom' ? 'violet' : 'green'}>{r.type === 'custom' ? `Custom · ${all[r.source]?.label ?? ''}` : reportInfo[r.type]?.[0] ?? r.type}</Pill>, sort: (r) => r.type },
-            { key: 'range', label: 'Period', render: (r) => rangeLabels[r.range] ?? r.range },
-            { key: 'created', label: 'Created On', render: (r) => date(r.createdAt), sort: (r) => r.createdAt },
-            {
-              key: 'actions', label: 'Actions', render: (r) => (
-                <span className="flex items-center gap-1">
-                  <LinkButton size="sm" variant="ghost" to={savedReportLink(r)}>
-                    Open
-                  </LinkButton>
-                  {r.type !== 'custom' && all[r.type] && (
-                    <button
-                      type="button"
-                      aria-label={`Download ${r.name}`}
-                      title="Download CSV"
-                      className="grid size-8 place-items-center rounded-lg text-gray-600 hover:bg-gray-100"
-                      onClick={() => {
-                        const s = all[r.type]
-                        const range = r.range in rangeLabels ? r.range : rangeIdFromLabel[r.range]
-                        downloadCsv(r.name.toLowerCase().replace(/\s+/g, '-'), s.columns.map((c) => ({ label: c.label, value: c.value })), s.rows().filter((row) => inRange(row[s.dateField], range)))
-                      }}
-                    >
-                      <Download className="size-4" aria-hidden="true" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Delete ${r.name}`}
-                    title="Delete"
-                    className="grid size-8 place-items-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600"
-                    onClick={async () => {
-                      const ok = await confirmAction({ title: `Delete “${r.name}”?`, danger: true, confirmLabel: 'Delete' })
-                      if (ok === false) return
-                      removeRecord('savedReports', r.id)
-                      toast('Report deleted')
-                    }}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  </button>
-                </span>
-              ),
-            },
-          ]}
-        />
+      <Card title="Saved Reports" subtitle="Saved by staff, with their period and grouping" bodyClass="pt-1">
+        {saved.status === 'error' ? (
+          <LoadError error={saved.error} onRetry={saved.reload} />
+        ) : (
+          <DataTable
+            noun="saved reports"
+            caption="Saved reports"
+            rows={saved.data ?? []}
+            empty={<p className="py-8 text-center text-sm text-gray-500">{saved.status === 'loading' ? 'Loading…' : 'No saved reports yet. Use Save on any report.'}</p>}
+            columns={[
+              { key: 'name', label: 'Report Name', render: (r) => <Link className="font-semibold text-gray-900 hover:text-green-700 hover:underline" to={savedReportLink(r)}>{r.name}</Link>, sort: (r) => r.name },
+              {
+                key: 'kind', label: 'Type', sort: (r) => r.kind,
+                render: (r) => <Pill tone={r.kind === 'custom' ? 'violet' : 'green'}>{r.kind === 'custom' ? `Custom · ${sources[r.source]?.label ?? r.source}` : reportInfo[r.source]?.[0] ?? r.source}</Pill>,
+              },
+              { key: 'range', label: 'Period', render: (r) => rangeLabels[r.config.range ?? '30d'] ?? r.config.range },
+              { key: 'createdBy', label: 'Saved By', render: (r) => r.createdBy, sort: (r) => r.createdBy },
+              { key: 'created', label: 'Saved On', render: (r) => date(r.createdAt), sort: (r) => r.createdAt },
+              {
+                key: 'actions', label: 'Actions', render: (r) => (
+                  <span className="flex items-center gap-1">
+                    <LinkButton size="sm" variant="ghost" to={savedReportLink(r)}>
+                      Open
+                    </LinkButton>
+                    {canChange(r) && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${r.name}`}
+                        title="Delete"
+                        className="grid size-8 place-items-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600"
+                        onClick={() => deleteReport(r)}
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        )}
       </Card>
     </div>
   )

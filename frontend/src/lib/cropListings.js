@@ -177,13 +177,6 @@ export async function deleteListing(id) {
 // Only the farmer who owns the listing can ask. Throws ApiError.
 export const loadListingBuyers = (id) => api(`/listings/${id}/buyers/`)
 
-// Test mode: no payment is taken yet. Returns the updated listing; throws ApiError.
-export async function boostListing(id, planId) {
-  const listing = fromApi(await api(`/listings/${id}/boost/`, { method: 'POST', body: { plan: planId } }))
-  remember(listing)
-  return listing
-}
-
 // Counts one view per listing per page load. The server ignores the owner and repeat visits.
 // from = 'sponsored' when opened from a sponsored card (counted as a click on the boost).
 const viewed = new Set()

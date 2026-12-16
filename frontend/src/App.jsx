@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router/dom'
 import BackToTop from './components/BackToTop.jsx'
 import Header from './components/Header.jsx'
 import { ListingDialogHost } from './components/ListingDialog.jsx'
+import { TestCheckoutHost } from './components/TestCheckout.jsx'
 import { useAccount } from './lib/account.js'
 import { chooseLanguageFirst } from './lib/language.js'
 import ComingSoonPage from './pages/ComingSoonPage.jsx'
@@ -10,6 +11,7 @@ import ExplorePage from './pages/ExplorePage.jsx'
 import LandingPage from './pages/LandingPage.jsx'
 import PolicyPage from './pages/PolicyPage.jsx'
 import NotificationsPage from './pages/NotificationsPage.jsx'
+import PaymentsPage from './pages/PaymentsPage.jsx'
 import ArticlePage from './pages/content/ArticlePage.jsx'
 import BlogPage from './pages/content/BlogPage.jsx'
 import FaqPage from './pages/content/FaqPage.jsx'
@@ -53,6 +55,7 @@ function Layout() {
       <Header />
       <Page />
       <ListingDialogHost />
+      <TestCheckoutHost />
       <BackToTop />
       <ScrollRestoration />
     </>
@@ -146,6 +149,7 @@ const router = createBrowserRouter([
       { path: '/requirements/:id', element: <ByRole buyer={BuyerRequirementPage} farmer={FarmerRequirementPage} /> },
       { path: '/profile', element: <SignedInOnly page={ProfilePage} /> },
       { path: '/notifications', element: <SignedInOnly page={NotificationsPage} /> },
+      { path: '/payments', element: <ByRole buyer={PaymentsPage} farmer={PaymentsPage} /> },
       { path: '/help', element: <SignedInOnly page={HelpPage} /> },
       { path: '/help/new', element: <SignedInOnly page={AskPage} /> },
       { path: '/help/:id', element: <SignedInOnly page={TicketPage} /> },

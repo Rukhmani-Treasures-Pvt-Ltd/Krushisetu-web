@@ -1,5 +1,4 @@
 import { Rocket, WalletCards } from 'lucide-react'
-import { boostPlans } from '../../../lib/boost.js'
 import { fmt, inr } from '../../lib/format.js'
 import { useServer } from '../../lib/server.js'
 import { Card, PageHeader } from '../../ui/basics.jsx'
@@ -10,7 +9,7 @@ import { LoadError, Loading, Notice } from '../../ui/Live.jsx'
 const packNames = { starter: 'Starter', standard: 'Standard', premium: 'Premium' }
 const boostNames = { quick: 'Quick Boost', day: 'Day Boost', weekend: 'Weekend Boost' }
 
-// Contact packs (buyers) and boost plans (farmers), as set on the server. Read-only for now.
+// Contact packs (buyers) and boost plans (farmers), as set on the server: the prices the checkout charges.
 export default function PlansList() {
   const { data, status, error, reload } = useServer('/admin/plans/')
 
@@ -23,10 +22,12 @@ export default function PlansList() {
         <>
           {data.testMode && (
             <Notice>
-              <strong>Payments are in test mode:</strong> packs and boosts are free for everyone. Online payment comes with the payments module.
+              <strong>Payments run on the test checkout:</strong> buyers and farmers go through the same steps, but no money is taken until the Razorpay keys are added.
             </Notice>
           )}
-          <Notice tone="blue">Prices are set in the backend settings (CONTACT_PACKS and BOOST_PLANS). Editing them here comes with the payments module.</Notice>
+          <Notice tone="blue">
+            Prices are set in the backend settings (CONTACT_PACKS, BOOST_PLANS and BOOST_PRICES). The server charges these prices; the website only shows them.
+          </Notice>
           <div className="grid gap-4 xl:grid-cols-2">
             <Card title="Contact Packs" subtitle="Buyers spend one credit to unlock a farmer's number" bodyClass="">
               <DataTable
@@ -67,7 +68,7 @@ export default function PlansList() {
                     ),
                   },
                   { key: 'hours', label: 'Duration', align: 'right', render: (b) => `${b.hours} hours` },
-                  { key: 'price', label: 'Price (website)', align: 'right', render: (b) => inr(boostPlans.find((p) => p.id === b.id)?.price) },
+                  { key: 'price', label: 'Price', align: 'right', render: (b) => inr(b.price) },
                   { key: 'listings', label: 'Listings Boosted', align: 'right', render: (b) => fmt(b.listings) },
                 ]}
               />

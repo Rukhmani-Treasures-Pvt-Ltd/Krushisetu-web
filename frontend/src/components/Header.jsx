@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, Check, ChevronDown, CreditCard, Globe, Heart, LifeBuoy, LogOut, MapPin, Package, Phone, Search, UserRound } from 'lucide-react'
+import { Bell, Check, ChevronDown, CreditCard, Globe, Heart, LifeBuoy, LogOut, MapPin, Package, Phone, ReceiptIndianRupee, Search, UserRound } from 'lucide-react'
 import { Form, Link, NavLink, useLocation, useNavigate } from 'react-router'
 import logo from '../assets/logo.svg'
 import Avatar from './Avatar.jsx'
@@ -212,6 +212,12 @@ function AccountControls({ account }) {
                     {t.buyer.plansPage.title}
                   </Link>
                 </>
+              )}
+              {(account.role === 'farmer' || account.role === 'buyer') && (
+                <Link to="/payments" onClick={() => menu.setOpen(false)} className={`${menuItem} text-foreground hover:bg-primary-soft/50`}>
+                  <ReceiptIndianRupee className="size-4" aria-hidden="true" />
+                  {t.pay.title}
+                </Link>
               )}
               <Link to="/help" onClick={() => menu.setOpen(false)} className={`${menuItem} text-foreground hover:bg-primary-soft/50`}>
                 <LifeBuoy className="size-4" aria-hidden="true" />

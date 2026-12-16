@@ -1,5 +1,5 @@
-"""Buyer API: contact packs (test mode until payments are connected), unlocking farmer
-numbers, unlocked contacts, saved listings and the interest profile (Algorithm 5).
+"""Buyer API: contact packs (paid through the payments app), unlocking farmer numbers, unlocked
+contacts, saved listings and the interest profile (Algorithm 5).
 """
 from django.conf import settings
 from django.db import transaction
@@ -50,19 +50,23 @@ class PacksView(APIView):
 
 
 class BuyPackView(APIView):
-    """POST: add a pack's credits. Test mode only, until a payment gateway is connected."""
+    """POST: test mode only. Buys a pack with a test payment in one step (the simulator), for
+    development and tests. The website pays through /api/payments/ (orders, checkout, verify)."""
 
     permission_classes = [IsBuyer]
 
     def post(self, request, pack_id):
-        pack = settings.CONTACT_PACKS.get(pack_id)
-        if pack is None:
+        from payments import flow  # payments imports buyers
+
+        if settings.CONTACT_PACKS.get(pack_id) is None:
             return error('unknown_pack', 'This pack does not exist.', status.HTTP_404_NOT_FOUND)
         if not settings.PAYMENTS_TEST_MODE:
-            return error('test_mode_off', 'Online payment is not available yet.', status.HTTP_403_FORBIDDEN)
-        entry = change_credits(request.user.pk, pack['contacts'], CreditEntry.Reason.PACK, pack=pack_id, test_mode=True)
-        alerts.pack_bought(request.user, pack_id, pack['contacts'], test_mode=True)  # staff
-        return Response({'credits': entry.balance_after, 'added': pack['contacts']})
+            return error('test_mode_off', 'Pay through the checkout.', status.HTTP_403_FORBIDDEN)
+        try:
+            payment = flow.quick_buy(request.user, 'pack', pack_id)
+        except flow.PaymentProblem as problem:
+            return error(problem.code, problem.message, problem.status)
+        return Response({'credits': payment.result['balance'], 'added': payment.result['credits']})
 
 
 def unlock_farmer(buyer_id, farmer, *, category, variety, listing=None, requirement=None):

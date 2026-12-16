@@ -1,7 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router'
-import { Loader2 } from 'lucide-react'
 import AdminLayout from './layout/AdminLayout.jsx'
-import { useDbReady } from './lib/db.js'
 import { syncAdmin, useAdmin } from './lib/session.js'
 import { LinkButton } from './ui/basics.jsx'
 import DashboardPage from './pages/DashboardPage.jsx'
@@ -12,6 +10,8 @@ import SearchGapsList from './pages/listings/SearchGapsList.jsx'
 import PeopleList from './pages/people/PeopleList.jsx'
 import PersonDetail from './pages/people/PersonDetail.jsx'
 import ConnectionsList from './pages/connections/ConnectionsList.jsx'
+import PaymentDetail from './pages/payments/PaymentDetail.jsx'
+import PaymentsList from './pages/payments/PaymentsList.jsx'
 import PlansList from './pages/plans/PlansList.jsx'
 import TransactionsList from './pages/transactions/TransactionsList.jsx'
 import StaffPage from './pages/staff/StaffPage.jsx'
@@ -30,6 +30,9 @@ import TicketDetail from './pages/support/TicketDetail.jsx'
 
 // Check the stored staff session with the server once, when the admin panel first loads.
 syncAdmin()
+
+// Analytics and reports used to keep an empty local store in the browser; it is no longer used.
+if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('krushisetu-admin')
 
 // Only signed-in staff see the panel; everyone else goes to the admin login.
 function RequireAdmin() {
@@ -52,18 +55,8 @@ function NotFound() {
   )
 }
 
-// Dashboard, farmers, buyers, listings, connections, transactions, plans, staff, buyer
-// requirements, notifications, support and content read the live database (Django /api/admin/).
-// Analytics and reports are ready but not connected yet: they use an empty local store (lib/db.js).
+// Every screen reads the live database through the Django admin API (/api/admin/).
 export default function AdminApp() {
-  const ready = useDbReady()
-  if (!ready)
-    return (
-      <p className="flex min-h-svh items-center justify-center gap-2 text-sm text-gray-500" role="status">
-        <Loader2 className="size-5 animate-spin text-green-700" aria-hidden="true" />
-        Loading admin panel…
-      </p>
-    )
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />
@@ -80,15 +73,15 @@ export default function AdminApp() {
         <Route path="search-gaps" element={<SearchGapsList />} />
         <Route path="connections" element={<ConnectionsList />} />
         <Route path="transactions" element={<TransactionsList />} />
+        <Route path="payments" element={<PaymentsList />} />
+        <Route path="payments/:id" element={<PaymentDetail />} />
         <Route path="plans" element={<PlansList />} />
         <Route path="staff" element={<StaffPage />} />
-
-        {/* Not connected to the server yet */}
         <Route path="requirements" element={<RequirementsList />} />
         <Route path="requirements/:id" element={<RequirementDetail />} />
         <Route path="reports" element={<ReportsOverview />} />
         <Route path="reports/custom" element={<CustomReport />} />
-        {['users', 'crops', 'transactions', 'revenue', 'subscriptions', 'connections', 'requirements'].map((type) => (
+        {['users', 'crops', 'requirements', 'connections', 'credits', 'revenue', 'boosts'].map((type) => (
           <Route key={type} path={`reports/${type}`} element={<ReportPage key={type} type={type} />} />
         ))}
         <Route path="content" element={<ContentOverview />} />
@@ -101,7 +94,7 @@ export default function AdminApp() {
         <Route path="support" element={<SupportList />} />
         <Route path="support/:id" element={<TicketDetail />} />
         <Route path="analytics" element={<AnalyticsPage key="overview" />} />
-        {['users', 'crops', 'requirements', 'connections', 'revenue', 'subscriptions', 'performance'].map((s) => (
+        {['users', 'crops', 'requirements', 'connections', 'revenue', 'plans', 'performance'].map((s) => (
           <Route key={s} path={`analytics/${s}`} element={<AnalyticsPage key={s} section={s} />} />
         ))}
         <Route path="*" element={<NotFound />} />

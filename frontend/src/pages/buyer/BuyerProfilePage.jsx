@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bell, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText, Globe, Heart, LogOut, MapPin, Pencil, Phone, Settings, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { Bell, ChevronDown, ChevronRight, CircleHelp, CreditCard, FileText, Globe, Heart, LogOut, MapPin, Pencil, Phone, ReceiptIndianRupee, Settings, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import CropCard from '../../components/CropCard.jsx'
 import { DetailsForm, PhotoPicker } from '../../components/ProfileParts.jsx'
@@ -198,6 +198,9 @@ function SettingsTab({ t, account }) {
       </Link>
       <Link to="/plans" className={linkRow}>
         <RowContent icon={CreditCard} color="bg-amber-50 text-amber-600" title={t.buyer.plansPage.title} text={text.plansText} />
+      </Link>
+      <Link to="/payments" className={linkRow}>
+        <RowContent icon={ReceiptIndianRupee} color="bg-sky-50 text-sky-700" title={t.pay.title} text={t.pay.subtitle} />
       </Link>
       <Link to="/notifications" className={linkRow}>
         <RowContent

@@ -1,6 +1,8 @@
 from django.urls import path
 
 from notifications.views import BroadcastListView, BroadcastReachView
+from analytics import views as analytics
+from payments import admin_views as payments
 from content import views as content
 from support import views as support
 
@@ -39,4 +41,14 @@ urlpatterns = [
     path('plans/', views.PlansView.as_view(), name='plans'),
     path('staff/', views.StaffListView.as_view(), name='staff'),
     path('staff/<int:pk>/', views.StaffDetailView.as_view(), name='staff-member'),
+    path('payments/', payments.PaymentListView.as_view(), name='payments'),
+    path('payments/summary/', payments.PaymentSummaryView.as_view(), name='payment-summary'),
+    path('payments/<int:pk>/', payments.PaymentDetailView.as_view(), name='payment'),
+    path('payments/<int:pk>/check/', payments.PaymentCheckView.as_view(), name='payment-check'),
+    path('payments/<int:pk>/refund/', payments.PaymentRefundView.as_view(), name='payment-refund'),
+    path('analytics/<slug:screen>/', analytics.AnalyticsView.as_view(), name='analytics'),
+    path('reports/summary/', analytics.ReportSummaryView.as_view(), name='report-summary'),
+    path('reports/saved/', analytics.SavedReportListView.as_view(), name='saved-reports'),
+    path('reports/saved/<int:pk>/', analytics.SavedReportDetailView.as_view(), name='saved-report'),
+    path('reports/<slug:source>/', analytics.ReportView.as_view(), name='report'),
 ]

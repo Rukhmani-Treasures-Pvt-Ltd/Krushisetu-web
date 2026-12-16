@@ -12,11 +12,13 @@ class Activity(models.Model):
         STAFF_ADDED = 'staff_added', 'Added a staff member'
         STAFF_CHANGED = 'staff_changed', 'Changed a staff member'
         REQUIREMENT_STATUS = 'requirement_status', 'Changed a requirement status'
+        PAYMENT_REFUNDED = 'payment_refunded', 'Refunded a payment'
 
     class Target(models.TextChoices):
         USER = 'user', 'User'
         LISTING = 'listing', 'Listing'
         REQUIREMENT = 'requirement', 'Buyer requirement'
+        PAYMENT = 'payment', 'Payment'
 
     # The staff member's name is copied, so the entry still reads well if the account is removed.
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
@@ -37,7 +39,7 @@ class Activity(models.Model):
 
 
 def log(actor, action, target, summary):
-    """Records one staff action. `target` is a User, a Listing or a Requirement."""
+    """Records one staff action. `target` is a User, a Listing, a Requirement or a Payment."""
     kind = Activity.Target(target._meta.model_name)
     return Activity.objects.create(
         actor=actor, actor_name=actor.name or actor.email, action=action, target_type=kind, target_id=target.pk, summary=summary[:300]

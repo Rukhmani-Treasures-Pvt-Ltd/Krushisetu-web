@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, CircleCheck, Plus, Star, Zap } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { listingTitle } from '../../data/sellOptions.js'
-import { boostEnds, boostPlans } from '../../lib/boost.js'
+import { boostEnds } from '../../lib/boost.js'
 import { ListingsStatus } from '../../components/MyListingCard.jsx'
-import { boostListing, fetchBoostPreview, useMyListings } from '../../lib/cropListings.js'
+import { fetchBoostPreview, useMyListings } from '../../lib/cropListings.js'
 import { useT } from '../../lib/i18n.js'
+import { pay, paymentMessage, usePaymentConfig } from '../../lib/payments.js'
 
 const card = 'rounded-2xl border border-card-line bg-white p-5 shadow-sm'
 
@@ -154,12 +155,14 @@ function BoostPreview({ t, listing }) {
   )
 }
 
-function PlanList({ t, plan, onChoose, disabled }) {
+// Plans and prices come from the server (BOOST_PLANS, BOOST_PRICES), the same ones it charges.
+function PlanList({ t, plans, status, plan, onChoose, disabled }) {
   return (
     <fieldset disabled={disabled} className="disabled:opacity-50">
       <legend className="mb-4 font-semibold text-foreground">{t.boost.choosePlan}</legend>
       <div className="space-y-4">
-        {boostPlans.map(({ id, hours, price }) => {
+        {plans.length === 0 && <p className="text-sm text-muted">{status === 'error' ? t.boost.plansError : t.explore.loading}</p>}
+        {plans.map(({ id, hours, price }) => {
           const selected = plan === id
           const { name, text } = t.boost.plans[id]
           return (
@@ -225,25 +228,32 @@ function BoostPage({ account }) {
   const [listingId, setListingId] = useState(params.get('for'))
   const [plan, setPlan] = useState(null)
   const [done, setDone] = useState(null)
-  // false, or the server's error code (e.g. boost_same_crop) to show the right message.
-  const [failed, setFailed] = useState(false)
+  // What went wrong (e.g. boost_same_crop), or why nothing happened (checkout closed, payment declined).
+  const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
+  const payments = usePaymentConfig()
 
   // The listing from the link, else the newest one.
   const selected = mine.find(({ id }) => id === listingId) ?? mine[0]
-  const chosen = boostPlans.find(({ id }) => id === plan)
+  const chosen = payments.boostPlans.find(({ id }) => id === plan)
 
   async function handleBoost() {
     if (busy) return
     setBusy(true)
-    setFailed(false)
+    setMessage(null)
     try {
-      const boosted = await boostListing(selected.id, chosen.id)
-      setDone({ title: listingTitle(boosted, t.categories[boosted.category]), until: boosted.boost.until })
-      setPlan(null)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      const label = `${t.boost.plans[chosen.id].name} · ${listingTitle(selected, t.categories[selected.category])}`
+      const outcome = await pay({ kind: 'boost', item: chosen.id, listingId: Number(selected.id) }, { label })
+      if (outcome.status === 'paid') {
+        setDone({ title: listingTitle(selected, t.categories[selected.category]), until: outcome.payment.result.until })
+        setPlan(null)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        setMessage(paymentMessage(t, outcome))
+      }
+      if (outcome.status === 'paid' || outcome.status === 'refunded') reload()
     } catch (error) {
-      setFailed(error?.code ?? true)
+      setMessage(paymentMessage(t, error))
     } finally {
       setBusy(false)
     }
@@ -297,7 +307,7 @@ function BoostPage({ account }) {
             </section>
           )}
 
-          <PlanList t={t} plan={plan} onChoose={setPlan} disabled={mine.length === 0} />
+          <PlanList t={t} plans={payments.boostPlans} status={payments.status} plan={plan} onChoose={setPlan} disabled={mine.length === 0} />
         </div>
       </div>
 
@@ -312,17 +322,17 @@ function BoostPage({ account }) {
               <button
                 type="button"
                 onClick={handleBoost}
-                disabled={busy}
+                disabled={busy || !payments.available}
                 className="shine disabled:opacity-60 flex h-12 shrink-0 items-center gap-2 rounded-full bg-amber-500 px-6 font-semibold text-white shadow-lg shadow-amber-500/25 transition hover:-translate-y-0.5 hover:bg-amber-600"
               >
                 <Zap className="size-4" aria-hidden="true" />
                 {t.boost.boostFor(chosen.price)}
               </button>
             </div>
-            <p className="mt-2 text-xs text-muted">{t.boost.testMode}</p>
-            {failed && (
+            <p className="mt-2 text-xs text-muted">{payments.testMode ? t.pay.testNote : payments.available ? t.pay.secureNote : t.pay.unavailable}</p>
+            {message && (
               <p role="alert" className="mt-1 text-sm text-red-600">
-                {t.boost.errors[failed] ?? t.boost.saveError}
+                {message}
               </p>
             )}
           </div>

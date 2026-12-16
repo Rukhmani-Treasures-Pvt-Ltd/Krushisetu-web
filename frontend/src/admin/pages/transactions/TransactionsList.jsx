@@ -1,4 +1,5 @@
 import { Coins, IndianRupee, ShoppingCart, Unlock } from 'lucide-react'
+import { Link } from 'react-router'
 import { dateTime, fmt, inr } from '../../lib/format.js'
 import { creditReasonLabels } from '../../lib/live.js'
 import { useRows, useServer } from '../../lib/server.js'
@@ -9,7 +10,7 @@ import { ListPage } from '../../ui/ListPage.jsx'
 import { StatCard, StatGrid } from '../../ui/StatCard.jsx'
 import { creditColumns } from '../../ui/creditColumns.jsx'
 
-const reasonTones = { pack: 'green', unlock: 'blue', staff: 'violet' }
+const reasonTones = { pack: 'green', unlock: 'blue', staff: 'violet', refund: 'red' }
 
 // Contact credit history: packs bought, numbers unlocked and changes made by staff.
 export default function TransactionsList() {
@@ -33,7 +34,11 @@ export default function TransactionsList() {
         <>
           {stats?.testMode && (
             <Notice>
-              <strong>Payments are in test mode.</strong> Buyers get packs for free and no money is collected. Online payment comes with the payments module.
+              <strong>Payments run on the test checkout.</strong> Packs bought now are marked Test and no money is collected. The money itself is under{' '}
+              <Link to="/admin/payments" className="font-semibold underline">
+                Payments
+              </Link>
+              .
             </Notice>
           )}
           <MoreNote more={result.more} />
@@ -44,6 +49,7 @@ export default function TransactionsList() {
         { id: 'pack', label: 'Packs Bought', match: (e) => e.reason === 'pack' },
         { id: 'unlock', label: 'Numbers Unlocked', match: (e) => e.reason === 'unlock' },
         { id: 'staff', label: 'Staff Changes', match: (e) => e.reason === 'staff' },
+        { id: 'refund', label: 'Refunds', match: (e) => e.reason === 'refund' },
       ]}
       stats={
         <StatGrid>

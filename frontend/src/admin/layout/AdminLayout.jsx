@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bell, CalendarDays, ChevronDown, Database, LogOut, Menu as MenuIcon, Search, X } from 'lucide-react'
+import { Bell, CalendarDays, ChevronDown, LogOut, Menu as MenuIcon, Search, X } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import Logo from '../../components/Logo.jsx'
 import { date, dateTime, initials } from '../lib/format.js'
@@ -9,7 +9,7 @@ import { staffNotifications, staffText } from '../lib/notifications.js'
 import { refresh, useServer } from '../lib/server.js'
 import { adminLogOut, adminRoleLabel, useAdmin } from '../lib/session.js'
 import { ConfirmHost, Menu, Toaster } from '../ui/Overlay.jsx'
-import { localPaths, nav } from './nav.js'
+import { nav } from './nav.js'
 
 const matchesBase = (pathname, base) => [base].flat().some((b) => pathname === b || pathname.startsWith(`${b}/`))
 
@@ -264,7 +264,6 @@ export default function AdminLayout() {
     notifications: unreadAlerts,
     tickets: tickets?.needsReply ?? 0, // open tickets where the user wrote last
   }
-  const local = localPaths.some((base) => matchesBase(pathname, base))
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -344,15 +343,6 @@ export default function AdminLayout() {
           </div>
         </header>
         <main id="admin-main" className="min-w-0 flex-1 px-4 py-6 md:px-6">
-          {local && (
-            <p className="mb-4 flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm text-blue-900">
-              <Database className="size-4 shrink-0" aria-hidden="true" />
-              <span>
-                <strong>Not connected to the server yet.</strong> This section is ready but empty. Anything added here is saved only in this browser until its server
-                API is built.
-              </span>
-            </p>
-          )}
           <Outlet />
         </main>
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 bg-white px-6 py-3 text-xs text-gray-500">

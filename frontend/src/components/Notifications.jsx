@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, ClipboardList, CreditCard, HandCoins, LifeBuoy, Mail, MailOpen, Megaphone, Package, Phone, Rocket, Trash2 } from 'lucide-react'
+import { Bell, CalendarClock, ClipboardList, CreditCard, HandCoins, LifeBuoy, Mail, MailOpen, Megaphone, Package, Phone, ReceiptIndianRupee, Rocket, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useT } from '../lib/i18n.js'
 import { describe, notifications, useNotificationList } from '../lib/notifications.js'
@@ -17,6 +17,7 @@ const look = {
   broadcast: [Megaphone, 'bg-primary-soft text-primary'],
   ticket_reply: [LifeBuoy, 'bg-blue-50 text-blue-600'],
   ticket_status: [LifeBuoy, 'bg-blue-50 text-blue-600'],
+  payment_refunded: [ReceiptIndianRupee, 'bg-sky-50 text-sky-700'],
 }
 
 // A list of notifications. compact: the bell (no buttons, two lines of text).

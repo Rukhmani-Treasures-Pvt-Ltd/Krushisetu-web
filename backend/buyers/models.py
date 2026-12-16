@@ -13,6 +13,7 @@ class CreditEntry(models.Model):
         PACK = 'pack', 'Contact pack bought'
         UNLOCK = 'unlock', 'Farmer number unlocked'
         STAFF = 'staff', 'Changed by staff'
+        REFUND = 'refund', 'Pack refunded'
 
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='credit_entries')
     change = models.IntegerField(help_text='Credits added (positive) or used (negative).')
@@ -21,6 +22,9 @@ class CreditEntry(models.Model):
     pack = models.CharField(max_length=20, blank=True)
     amount_paid = models.PositiveIntegerField('amount paid (₹)', default=0)
     test_mode = models.BooleanField(default=False, help_text='Bought while payments were in test mode (nothing was paid).')
+    # The payment a pack was bought (or refunded) with. Empty for unlocks, staff changes and packs bought
+    # before the payments module.
+    payment = models.ForeignKey('payments.Payment', on_delete=models.SET_NULL, null=True, blank=True, related_name='credit_entries')
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+', editable=False

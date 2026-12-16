@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Calendar, ChevronRight, FileText, Languages, LifeBuoy, LogOut, MapPin, Package, Pencil, Phone, Plus, ShieldCheck, Zap } from 'lucide-react'
+import { Calendar, ChevronRight, FileText, Languages, LifeBuoy, LogOut, MapPin, Package, Pencil, Phone, Plus, ReceiptIndianRupee, ShieldCheck, Zap } from 'lucide-react'
 import { Link } from 'react-router'
 import MyListingCard, { EmptyListings } from '../components/MyListingCard.jsx'
 import { card, DetailsForm, OptionList, PhotoPicker } from '../components/ProfileParts.jsx'
@@ -41,6 +41,7 @@ function FarmerProfile({ account }) {
           { label: t.common.sellYourCrop, href: '/sell', icon: Plus, color: 'bg-primary-soft text-primary' },
           { label: t.common.myListings, href: '/my-listings', icon: Package, color: 'bg-blue-50 text-blue-600' },
           { label: t.common.boostPlans, href: '/boost', icon: Zap, color: 'bg-amber-50 text-amber-600' },
+          { label: t.pay.title, href: '/payments', icon: ReceiptIndianRupee, color: 'bg-sky-50 text-sky-700' },
         ]
       : []),
   ]

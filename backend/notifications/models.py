@@ -24,6 +24,8 @@ class Notification(models.Model):
         LISTING_STATUS = 'listing_status', 'Staff changed your listing'
         BOOST_ENDING = 'boost_ending', 'Your boost ends soon'
         BOOST_ENDED = 'boost_ended', 'Your boost ended'
+        # Buyers and farmers
+        PAYMENT_REFUNDED = 'payment_refunded', 'Your payment was refunded'
         # Everyone
         BROADCAST = 'broadcast', 'Message from KrushiSetu'
         TICKET_REPLY = 'ticket_reply', 'Support answered your question'

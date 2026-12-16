@@ -9,7 +9,7 @@ Errors the app shows come back as {"code": "...", "detail": "..."} like the acco
 """
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -30,6 +30,8 @@ from rest_framework.views import APIView
 from accounts.models import User
 from accounts.throttles import IpScopedThrottle
 from accounts.views import error
+from analytics import track
+from analytics.models import DailyCount
 from notifications import send as alerts
 from buyers import interests
 
@@ -170,6 +172,11 @@ class ListingListCreateView(APIView):
                 found, kind, related = nothing_found.fallback(listings, query, category)
                 if params.get('page', '1') == '1':
                     nothing_found.record_gap(request, query, Listing.objects.filter(status=Listing.Status.ACTIVE))
+        if not query.empty and params.get('page', '1') == '1' and getattr(request.user, 'role', None) != 'staff':
+            # Analytics: searches per day, and how many found nothing at all.
+            track.count(DailyCount.Name.SEARCH)
+            if nothing:
+                track.count(DailyCount.Name.SEARCH_EMPTY)
         listings = found
         if (not query.empty or category) and params.get('page', '1') == '1':
             # Algorithm 5: a buyer's search (first page only, so paging does not count again).
@@ -316,6 +323,7 @@ class ListingViewView(APIView):
             who = f'user:{user.id}' if user else f'ip:{IpScopedThrottle().get_ident(request)}'
             if cache.add(f'listing-view:{listing.pk}:{who}', 1, VIEW_REPEAT_SECONDS):
                 Listing.objects.filter(pk=listing.pk).update(views=F('views') + 1)
+                track.count(DailyCount.Name.LISTING_VIEW)  # analytics: views per day
                 interests.record(user, 'open', category=listing.category, variety=listing.variety)  # Algorithm 5
                 if listing.is_boosted:
                     # Algorithm 4: views during the boost, and opens from a sponsored card (the click rate).
@@ -378,42 +386,24 @@ class PriceHintView(APIView):
 
 
 class BoostView(APIView):
-    """POST {plan} -> boosts your active listing. Test mode: no payment is taken yet."""
+    """POST {plan} -> test mode only: boosts your listing with a test payment in one step (the
+    simulator), for development and tests. The website pays through /api/payments/ (listings/boosting.py
+    has the rules: live listing, at most BOOST_MAX_DAYS_AHEAD ahead, one boosted listing per crop)."""
 
     permission_classes = [IsFarmer]
 
     def post(self, request, pk):
+        from payments import flow  # payments imports listings
+
         listing = owned_listing(request, pk)
         form = BoostSerializer(data=request.data)
         form.is_valid(raise_exception=True)
         if not settings.PAYMENTS_TEST_MODE:
-            return error('test_mode_off', 'Online payment is not available yet.', status.HTTP_403_FORBIDDEN)
-        if listing.status != Listing.Status.ACTIVE:
-            return error('listing_not_active', 'Only live listings can be boosted.')
-        plan = form.validated_data['plan']
-        now = timezone.now()
-        running = listing.is_boosted
-        # A new plan adds its hours after the running boost, so the bonus never stops in between.
-        until = (listing.boosted_until if running else now) + timedelta(hours=settings.BOOST_PLANS[plan])
-        if until - now > timedelta(days=settings.BOOST_MAX_DAYS_AHEAD):
-            return error('boost_too_long', f'A listing can be boosted at most {settings.BOOST_MAX_DAYS_AHEAD} days ahead.')
-        crop = item_key(listing.category, listing.variety)
-        others = Listing.objects.filter(owner=request.user, status=Listing.Status.ACTIVE, boosted_until__gt=now).exclude(pk=listing.pk)
-        if any(item_key(other.category, other.variety) == crop for other in others):
-            return error('boost_same_crop', 'You already have a boosted listing of this crop. Boost one listing per crop at a time.')
-        hours = settings.BOOST_PLANS[plan]
-        with transaction.atomic():
-            # Extending keeps the same run (one report for the whole continuous boost); otherwise a new run.
-            run = BoostRun.objects.select_for_update().filter(listing=listing, ends_at__gt=now).first() if running else None
-            if run:
-                run.ends_at, run.plan, run.hours_paid = until, plan, run.hours_paid + hours
-                run.save(update_fields=['ends_at', 'plan', 'hours_paid'])
-            else:
-                BoostRun.objects.create(listing=listing, plan=plan, hours_paid=hours, started_at=now, ends_at=until)
-            listing.boosted_until = until
-            listing.boost_plan = plan
-            listing.save(update_fields=['boosted_until', 'boost_plan'])
-        alerts.boost_bought(listing, plan, until, test_mode=True)  # staff
+            return error('test_mode_off', 'Pay through the checkout.', status.HTTP_403_FORBIDDEN)
+        try:
+            flow.quick_buy(request.user, 'boost', form.validated_data['plan'], listing)
+        except flow.PaymentProblem as problem:
+            return error(problem.code, problem.message, problem.status)
         return Response(serialize(reload(listing), request))
 
 

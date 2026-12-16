@@ -10,7 +10,7 @@ const idle = {
   contacts: { status: 'idle', items: [] },
   saved: { status: 'idle', ids: [], listings: [] },
 }
-let state = { owner: null, ...idle, packs: { status: 'idle', items: [], testMode: false } }
+let state = { owner: null, ...idle, packs: { status: 'idle', items: [] } }
 const listeners = new Set()
 
 function update(next) {
@@ -39,8 +39,8 @@ async function loadPacks() {
   if (state.packs.status === 'loading') return
   update({ packs: { ...state.packs, status: 'loading' } })
   try {
-    const { packs, testMode } = await api('/buyer/packs/', { auth: false })
-    update({ packs: { status: 'ready', items: packs, testMode } })
+    const { packs } = await api('/buyer/packs/', { auth: false })
+    update({ packs: { status: 'ready', items: packs } })
   } catch {
     update({ packs: { ...state.packs, status: 'error' } })
   }
@@ -54,13 +54,7 @@ export function usePacks() {
   return { ...packs, reload: loadPacks }
 }
 
-// Adds a pack's credits. Test mode: no payment is taken until a payment gateway is connected.
-// Returns { credits, added }; throws ApiError (e.g. 'test_mode_off').
-export async function buyPack(packId) {
-  const result = await api(`/buyer/packs/${packId}/buy/`, { method: 'POST' })
-  updateAccount({ contactCredits: result.credits })
-  return result
-}
+// Packs are paid for through the checkout: pay({ kind: 'pack', item }) in payments.js.
 
 // ---------- contacts ----------
 

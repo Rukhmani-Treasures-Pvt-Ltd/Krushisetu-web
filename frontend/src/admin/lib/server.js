@@ -4,7 +4,7 @@ import { adminApi } from './session.js'
 // Reading the admin API (/api/admin/...). Each path is kept in memory, so going back to a page
 // shows it at once; it is fetched again in the background every time a page opens it.
 //   const { data, status, error, reload } = useServer('/admin/stats/')
-// status: 'loading' (nothing yet) | 'ready' | 'error'.
+// status: 'loading' (nothing yet) | 'ready' | 'error'. loading: a fetch is running (also when data is shown).
 const cache = new Map()
 const listeners = new Set()
 let version = 0
@@ -37,7 +37,7 @@ export function useServer(path) {
     if (path) load(path)
   }, [path])
   const entry = path ? cache.get(path) : undefined
-  return { data: entry?.data, status: entry?.status ?? 'loading', error: entry?.error, reload: () => path && load(path) }
+  return { data: entry?.data, status: entry?.status ?? 'loading', loading: Boolean(entry?.loading), error: entry?.error, reload: () => path && load(path) }
 }
 
 // A paged list endpoint, loaded in one go (up to 500 rows) so the table can search, filter and

@@ -10,7 +10,7 @@ export const categoryOptions = sellCategories.map((c) => [c.id, c.label])
 export const unitLabel = (id) => units.find((u) => u.id === id)?.label ?? id
 
 export const listingStatusLabels = { active: 'Live', inactive: 'Hidden', sold: 'Sold', rejected: 'Rejected', deleted: 'Deleted' }
-export const creditReasonLabels = { pack: 'Pack bought', unlock: 'Number unlocked', staff: 'Changed by staff' }
+export const creditReasonLabels = { pack: 'Pack bought', unlock: 'Number unlocked', staff: 'Changed by staff', refund: 'Pack refunded' }
 export const roleLabel = (role) => ({ farmer: 'Farmer', buyer: 'Buyer' })[role] ?? role
 
 // Admin page of a farmer or buyer reference ({ id, role }); null when the account was removed.

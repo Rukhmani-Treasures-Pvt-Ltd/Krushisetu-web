@@ -101,7 +101,7 @@ Run the tests with `python manage.py test accounts`.
 | `PATCH /api/listings/<id>/` | owner | multipart: any fields; photos with `newPhotos` + `photoOrder` (JSON list of existing photo ids and `"new"`) |
 | `DELETE /api/listings/<id>/` | owner | soft delete: hidden everywhere, kept for history |
 | `GET /api/listings/price-hint/` | farmer | `?category=&variety=&unit=` -> `{count, low, high, average}` per unit |
-| `POST /api/listings/<id>/boost/` | owner | `{plan: quick\|day\|weekend}`. Test mode: no payment yet. A running boost is extended from its end time. `400 boost_too_long` when it would end more than 7 days ahead (`BOOST_MAX_DAYS_AHEAD`), `400 boost_same_crop` when the farmer already has a running boost on the same crop. Each continuous boost is one `BoostRun`: extending keeps it, a boost after the last one ended starts a new one. The owner sees its report in `boost` (`shown`, `opened`, `clickRate`, `averagePlace`, `views`, `unlocks`, `tips`) and, after it ends, in `lastBoost` |
+| `POST /api/listings/<id>/boost/` | owner | `{plan: quick\|day\|weekend}`. Test-mode shortcut only (the website pays through `/api/payments/`, see below); it runs the whole payment on the simulator and records a test payment. A running boost is extended from its end time. `400 boost_too_long` when it would end more than 7 days ahead (`BOOST_MAX_DAYS_AHEAD`), `400 boost_same_crop` when the farmer already has a running boost on the same crop. Each continuous boost is one `BoostRun`: extending keeps it, a boost after the last one ended starts a new one. The owner sees its report in `boost` (`shown`, `opened`, `clickRate`, `averagePlace`, `views`, `unlocks`, `tips`) and, after it ends, in `lastBoost` |
 | `GET /api/listings/<id>/boost-preview/` | owner | where the listing would be placed for a buyer in its own district searching its crop: `placeWithout`, `placeWith`, `total`, `bonus`, `maxBonus`, `factors {relevance, price, quality}`, `market {average, count, unit, percentAbove}`, `tips`. `400 listing_not_active`, `400 no_preview` |
 | `GET /api/listings/suggest/?q=` | anyone | search suggestions while typing (Algorithm 7, `listings/suggest.py`): `{suggestions: [{kind, key, text, count, query, category?}]}`, up to 6. Crops in any spelling or language, Explore categories, places and variety words, most listings first; a signed-in buyer's crops first. From an in-memory trie rebuilt every 10 minutes per worker. 1200 requests/hour per IP |
 | `GET /api/listings/sponsored/` | anyone | Sponsored rows: running boosts with a bonus above 0, one per farmer, ordered by score + bonus for this viewer and turned by one place every hour. `?category=`, `?limit=` (1–24, default 8). Returns `{results, rotatesAt}` |
@@ -122,7 +122,7 @@ Run the tests with `python manage.py test listings`.
 | Endpoint | Who | What |
 |---|---|---|
 | `GET /api/buyer/packs/` | anyone | contact packs and prices (`CONTACT_PACKS` in settings), plus `testMode` |
-| `POST /api/buyer/packs/<id>/buy/` | buyer | adds the pack's credits. Only while `PAYMENTS_TEST_MODE` is on |
+| `POST /api/buyer/packs/<id>/buy/` | buyer | test-mode shortcut: pays on the simulator in one step and adds the pack's credits (a test payment). Only while the simulator is on; the website pays through `/api/payments/` |
 | `POST /api/listings/<id>/unlock/` | buyer | the farmer's number for **this listing only**. Costs 1 credit; for the next 15 days (`CONTACT_VISIBLE_DAYS`) this listing shows the number and the farmer's name for free. The same farmer's other listings stay locked and are unlocked separately (1 credit each). After 15 days the number is hidden and unlocking again costs another credit. `402 no_credits` when the balance is 0 |
 | `GET /api/buyer/contacts/` | buyer | numbers unlocked in the last 15 days, one row per unlocked listing or offer (`listingId`, `requirementId`, `expiresAt`), kept even if the listing or farmer is removed |
 | `GET /api/buyer/saved/` | signed in | `{ids, listings}`: saved ids, newest first, and the saved listings that are still active |
@@ -136,7 +136,7 @@ Run the tests with `python manage.py test listings`.
 - **Admin:** a Super Admin changes credits on the buyer's page in the admin panel (**Adjust Credits**), or in Django admin under **Buyers → Credit history → Add**, with a reason.
 - **Phone numbers and names:** a farmer's number is only ever sent to a buyer who unlocked it, and only for 15 days after the unlock. The farmer's name on a listing (`seller.name`) follows the same rule per listing: shown to the owner, staff, and a buyer whose unlock of that listing is still visible; `null` for everyone else. Expired unlocks are kept for the admin panel's connection history. The farmer's own listings include `contacts`, the number of buyers who got the number from that listing.
 - **Buyer interests** (Algorithm 5, `buyers/interests.py`): for signed-in buyers with `User.personalise` on (the default), searches (page 1, the same search once per 10 minutes), opened listings, saves, unlocks and requirements add 1 / 2 / 4 / 6 / 8 points to that crop, and half to its category. Points halve every 14 days, worked out when read, so there is no job to schedule. At most 50 keys are kept per buyer. Recording never fails a request. Buyers see and control it in Profile → Settings. Details: `docs/Buyer-Interest-Algorithm.md`. The home page's "Recommended for you" row (Algorithm 6, `buyers/recommend.py`) is built on it: `docs/Recommendation-Algorithm.md`.
-- **Production:** set `PAYMENTS_TEST_MODE=False`. Pack purchases and boosts are then refused until module 4 (payments) is connected.
+- **Paying:** packs and boosts are paid through the payments app (below). The credit history links each pack entry to its payment; a refund adds a `refund` entry.
 
 Run the tests with `python manage.py test buyers`.
 
@@ -216,6 +216,45 @@ Blog posts and FAQs that staff write in the admin panel and everyone reads on th
 
 Run the tests with `python manage.py test content`.
 
+## Analytics and reports (`analytics` app)
+
+The admin **Analytics** screens and **Reports**, worked out from the live database (full description: `docs/Analytics-Module.md`). The endpoints are listed under the admin panel API below.
+
+- **Most numbers come from existing tables** (users, listings, requirements, offers, unlocks, credit entries, boosts, tickets, articles, FAQs). Each screen compares the last 7 / 30 / 90 days with the same number of days before, with one SQL aggregate per number and one grouped query per chart.
+- **Three things are counted from 16 December 2026 on**, because they were not stored before:
+  - **Active users:** `analytics.middleware.ActiveDayMiddleware` (last in `MIDDLEWARE`). After a successful `/api/` request by a signed-in farmer or buyer, it writes one `ActiveDay(user, day, role)` row per person per day. Staff, guests and failed requests are not counted.
+  - **Searches** and **searches that found nothing:** counted in the listing list view (search text, page 1, not staff).
+  - **Listing views:** counted with `Listing.views` in `POST /api/listings/<id>/view/`.
+  The last two are `DailyCount(day, name, count)` rows: three a day, whatever the traffic.
+- **Recording never fails a request:** `analytics/track.py` logs errors and moves on.
+- **Revenue** is real payments for packs and boosts less refunds (`payments.Payment`). Test payments add ₹0 and are shown as a separate "test value".
+- **Saved reports** (`SavedReport`) are shared by all staff. Only the saver or a Super Admin can change or delete one.
+
+Run the tests with `python manage.py test analytics`.
+
+## Payments (`payments` app)
+
+Buyers pay for contact packs and farmers for boosts through **Razorpay** (full description: `docs/Payments-Module.md`). Until the keys are added, a built-in **simulator** runs the same steps (orders, signed replies, refunds) with no money, and the website shows its own **Test checkout** window.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/payments/config/` | anyone | `{gateway, testMode, available, keyId, packs, boostPlans}` with prices from settings |
+| `POST /api/payments/orders/` | farmer or buyer | `{kind: pack\|boost, item, listingId?}`: checks the rules, makes a gateway order for the server's price, `201 {payment, checkout}`. `403 buyers_only`, `404 not_your_listing` / `unknown_item`, `400` boost rules, `503 payments_unavailable`, `502` gateway error. 30 per hour per user |
+| `POST /api/payments/verify/` | farmer or buyer | `{orderId, paymentId, signature}` from the checkout. The HMAC-SHA256 signature is checked, then the credits or boost are given once: `{payment, credits}`, or `400 bad_signature` |
+| `POST /api/payments/orders/<orderId>/cancel/` | farmer or buyer | `{reason}`: the window was closed or the payment declined (only a waiting payment changes) |
+| `GET /api/payments/orders/<orderId>/` | farmer or buyer | one of my payments; a waiting one is checked with the gateway (at most every 20 s) |
+| `GET /api/payments/mine/` | farmer or buyer | my last 50 payments |
+| `POST /api/payments/simulator/pay/` | farmer or buyer | `{orderId, outcome: success\|failure}`: the Test checkout's buttons (simulator orders only) |
+| `POST /api/payments/webhook/` | Razorpay | `payment.captured`, `order.paid` (amount must match) and `payment.failed`, signed with `X-Razorpay-Signature` |
+
+- **Settings** (`.env`): `PAYMENT_GATEWAY=simulator\|razorpay` (default: `simulator` while `PAYMENTS_TEST_MODE`/`DEBUG`, else `razorpay`), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`. Prices: `CONTACT_PACKS`, `BOOST_PLANS` (hours) and `BOOST_PRICES` (₹) in `config/settings.py`.
+- **Going live:** set the three Razorpay values, then add a webhook in the Razorpay dashboard to `https://<domain>/api/payments/webhook/` with the events `payment.captured`, `order.paid` and `payment.failed`. `manage.py check` warns (`payments.W001`–`W003`) about the simulator on a live site, Razorpay without keys, or an unknown gateway.
+- **Exactly once:** the checkout reply, the webhook and staff checks may all report one payment; it is locked and given once. A boost that can no longer be given (listing hidden while paying) is refunded automatically.
+- **Refunds** (Super Admin, admin panel): the whole amount goes back; unused pack credits, or the boost hours left, are taken back; the user is notified (`payment_refunded`) and the activity log records it.
+- Razorpay is called with the standard library (`urllib`); no package is needed.
+
+Run the tests with `python manage.py test payments`.
+
 ## Places API (`places` app)
 
 The district → taluka → village drop-downs (sign-up, profile, buyer requirements) read India's places
@@ -275,9 +314,18 @@ Used by the React admin panel (`/admin`). Every endpoint needs a **staff** accou
 | `POST /api/admin/content/articles/`, `PATCH/DELETE …/<id>/` | staff | `{title, slug?, excerpt?, content, category, language?, status, publishedAt?, author?}`. Scheduled needs a date after today; published without a date = today. `PATCH` changes only the fields sent |
 | `POST/DELETE /api/admin/content/articles/<id>/cover/` | staff | set the cover (`multipart image`) / remove it |
 | `GET/POST /api/admin/content/faqs/`, `GET/PATCH/DELETE …/<id>/` | staff | FAQs with optional `questionHi/answerHi/questionMr/answerMr` (both halves or neither), `status: active\|inactive`, `position`, and the votes `helpfulYes`, `helpfulNo` |
+| `GET /api/admin/analytics/<screen>/?days=7\|30\|90` | staff | one Analytics screen: `overview`, `users`, `crops`, `requirements`, `connections`, `revenue`, `plans` (packs and boosts), `performance`. Starts with `window: {days, step, start, buckets}`; numbers are `{current, previous}` pairs and per-bucket lists |
+| `GET /api/admin/reports/<source>/?range=today\|7d\|30d\|90d\|month\|all` | staff | flat report rows, newest first (up to 5,000): `users`, `crops`, `requirements`, `connections`, `credits`, `revenue`, `boosts`. `{range, rows, truncated, testMode}` |
+| `GET /api/admin/reports/summary/?range=` | staff | rows per report in the period (default 30 days) |
+| `GET/POST /api/admin/reports/saved/`, `PATCH/DELETE …/<id>/` | staff | saved reports `{name, kind: report\|custom, source, config: {range, group, columns, status}}`. Anyone on staff can read them; only the saver or a Super Admin can change or delete them |
+| `GET /api/admin/payments/?status=&kind=&test=&user=&q=` | staff | every payment, newest first, paged; `status` also takes `abandoned` (waiting over 30 minutes) |
+| `GET /api/admin/payments/summary/?days=30` | staff | `{received, refunded, net, packs, boosts, testValue, paid, failed, abandoned, refunds, gateway, testMode, available, webhook}` |
+| `GET /api/admin/payments/<id>/` | staff | one payment with its credit entries |
+| `POST /api/admin/payments/<id>/check/` | staff | ask the gateway what happened to the order (confirms a payment the browser never reported) |
+| `POST /api/admin/payments/<id>/refund/` | Super Admin | `{note}` (3–200 characters): refund a paid payment. `409 not_refundable` otherwise |
 | `GET /api/admin/search-gaps/` | staff | "Searched, Not Listed" (Algorithm 8): searches no active listing matched, last searched first: `{text, items, searches, nowListed, firstSearchedAt, lastSearchedAt}`. `nowListed` = active listings of its crops now (null when no crop was recognised) |
 
-- **Activity log:** every block, credit change, listing or requirement status change and staff change is saved with who did it (`adminpanel.Activity`, read-only in Django admin).
+- **Activity log:** every block, credit change, listing or requirement status change, staff change and payment refund is saved with who did it (`adminpanel.Activity`, read-only in Django admin).
 - **Lists** are paged: `?page=` and `?pageSize=` (up to 500).
 - **Listings go live at once.** Staff hide or reject them afterwards; a farmer who edits a rejected listing puts it live again.
 
@@ -298,6 +346,8 @@ backend/
   notifications/ in-app notifications and staff messages (see above)
   support/     help tickets: questions from farmers and buyers, staff replies (see above)
   content/     blog posts and FAQs, FAQ search (see above)
+  analytics/   analytics screens, reports, saved reports; active-day and daily-count tracking (see above)
+  payments/    Razorpay checkout and the test simulator, refunds (see above)
   media/       uploaded photos (development only, not committed)
   scripts/     setup-wsl-services.sh
   .env         local secrets (not committed)

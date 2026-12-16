@@ -5,6 +5,7 @@ Secrets and machine-specific values come from backend/.env (see .env.example).
 """
 
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -62,6 +63,8 @@ INSTALLED_APPS = [
     'notifications',
     'support',
     'content',
+    'analytics',
+    'payments',
 ]
 
 MIDDLEWARE = [
@@ -73,6 +76,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # After each API request: records the day as active for a signed-in farmer or buyer (analytics).
+    'analytics.middleware.ActiveDayMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -183,6 +188,7 @@ REST_FRAMEWORK = {
         'support_ticket': '10/day',    # per user: new help tickets
         'support_message': '60/hour',  # per user: messages on their tickets
         'faq_vote': '30/hour',         # per user or IP: "Was this helpful?"
+        'payment_order': '30/hour',    # per user: checkouts started (contact packs, boosts)
     },
 }
 
@@ -220,13 +226,30 @@ LISTING_PHOTO_MAX_SIDE = 1280
 # Profile photos are resized to at most this many pixels.
 PROFILE_PHOTO_MAX_SIDE = 400
 
-# Payments. Until a payment gateway is connected, contact packs and boosts are free "test mode"
-# purchases. Keep this off in production so nobody gets credits or boosts without paying.
-PAYMENTS_TEST_MODE = env_bool('PAYMENTS_TEST_MODE', DEBUG)
+# Payments (payments app, docs/Payments-Module.md). The checkout follows Razorpay's flow: the server
+# makes an order, the buyer or farmer pays in the checkout, and the server checks the signature before
+# giving credits or a boost.
+#   PAYMENT_GATEWAY=simulator  a built-in test gateway: the same flow, but nothing is charged and the
+#                              purchases are marked as test purchases (the default while DEBUG is on)
+#   PAYMENT_GATEWAY=razorpay   real payments; needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and, for the
+#                              webhook (Razorpay dashboard -> Webhooks -> /api/payments/webhook/), RAZORPAY_WEBHOOK_SECRET
+# The old switch PAYMENTS_TEST_MODE=True still means "simulator" when PAYMENT_GATEWAY is not set.
+PAYMENT_GATEWAY = os.environ.get('PAYMENT_GATEWAY') or ('simulator' if env_bool('PAYMENTS_TEST_MODE', DEBUG) else 'razorpay')
+RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
+RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
+RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '')
+# True while purchases are test purchases (the simulator). The website and admin panel say so.
+PAYMENTS_TEST_MODE = PAYMENT_GATEWAY == 'simulator'
+# `manage.py test` never uses the real Razorpay account, whatever .env says: tests run on the simulator
+# and the tests for the Razorpay code set fake keys themselves.
+if sys.argv[1:2] == ['test']:
+    PAYMENT_GATEWAY, PAYMENTS_TEST_MODE = 'simulator', True
+    RAZORPAY_KEY_ID = RAZORPAY_KEY_SECRET = RAZORPAY_WEBHOOK_SECRET = ''
 
 # Contact packs buyers buy to unlock farmer numbers: credits and price in rupees.
 CONTACT_PACKS = {
-    'starter': {'contacts': 1, 'price': 100},
+    # TEMPORARY: ₹1 for testing real Razorpay payments. Set back to 100 before launch.
+    'starter': {'contacts': 1, 'price': 1},
     'standard': {'contacts': 20, 'price': 1599, 'popular': True},
     'premium': {'contacts': 30, 'price': 1999},
 }
@@ -237,8 +260,9 @@ CONTACT_VISIBLE_DAYS = 15
 # Buyer requirements: how many each buyer can have open at once.
 MAX_OPEN_REQUIREMENTS = 10
 
-# Boost plans: hours each plan adds (free while PAYMENTS_TEST_MODE is on).
+# Boost plans: hours each plan adds, and their price in rupees.
 BOOST_PLANS = {'quick': 15, 'day': 30, 'weekend': 72}
+BOOST_PRICES = {'quick': 49, 'day': 89, 'weekend': 199}
 
 # Smart Boost (docs/Smart-Boost-Algorithm.md). While a boost runs, the listing gets bonus points on
 # top of its "best match" score:  bonus = BOOST_BONUS x relevance x price fairness x quality.

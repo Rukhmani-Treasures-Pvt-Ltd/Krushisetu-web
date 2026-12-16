@@ -1,11 +1,6 @@
 const HOUR = 60 * 60 * 1000
 
-// Prices from the design. Names and descriptions are in t.boost.plans.
-export const boostPlans = [
-  { id: 'quick', hours: 15, price: 49 },
-  { id: 'day', hours: 30, price: 89 },
-  { id: 'weekend', hours: 72, price: 199 },
-]
+// Plans and prices come from the server (usePaymentConfig in payments.js); names and descriptions are in t.boost.plans.
 
 // When the listing's boost ends (a timestamp), or 0 if it is not boosted right now.
 export function boostEnds(listing, now = Date.now()) {

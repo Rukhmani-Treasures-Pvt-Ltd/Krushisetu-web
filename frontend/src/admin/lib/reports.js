@@ -1,246 +1,308 @@
-// Report definitions: what each report lists, how it can be grouped, and what it sums.
-// The report pages and the custom report builder are both driven by these.
+// Report definitions: the columns each report shows, how it can be grouped and what it adds up.
+// Rows come from the server (GET /api/admin/reports/<source>/?range=, backend/analytics/reports.py);
+// the report pages and the custom report builder group, chart and export them in the browser.
+import { packLabel, boostPlanLabel } from './analytics.js'
 import { confirmAction } from './confirm.js'
-import { insertRecord, nextId } from './db.js'
-import { cropById } from './reference.js'
-import { toast } from './toast.js'
-import { subscriptionStatus } from './derive.js'
 import { date, dateTime, titleCase } from './format.js'
+import { creditReasonLabels, listingStatusLabels, requirementStatusLabels, roleLabel, unitLabel } from './live.js'
+import { problem, refresh, send } from './server.js'
+import { toast } from './toast.js'
+
+export const reportPath = (source, range) => `/admin/reports/${source}/?range=${range}`
+export const SAVED_PATH = '/admin/reports/saved/'
 
 const month = (value) => new Date(value).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
 const yesNo = (value) => (value ? 'Yes' : 'No')
+const amount = (value, unit) => `${Number(value).toLocaleString('en-IN')} ${unitLabel(unit)}`
 
-function lookups(db) {
-  const users = new Map(db.users.map((u) => [u.id, u]))
-  const plans = new Map(db.plans.map((p) => [p.id, p]))
-  return {
-    user: (id) => users.get(id),
-    name: (id) => users.get(id)?.name ?? 'Deleted user',
-    party: (id) => users.get(id)?.company ?? users.get(id)?.name ?? 'Deleted user',
-    plan: (id) => plans.get(id)?.name ?? titleCase(id),
-    crop: (id) => cropById[id]?.name ?? id,
-  }
-}
+// A column: value(row) is what the table shows and the CSV gets; sort(row) orders it (default: value).
+const col = (id, label, value, extra = {}) => ({ id, label, value, ...extra })
+const dateCol = (id, label, field = id) => col(id, label, (r) => date(r[field]), { sort: (r) => r[field] ?? '' })
+const numberCol = (id, label, field = id) => col(id, label, (r) => r[field] ?? '', { sort: (r) => r[field] ?? -1, number: true })
+const moneyCol = (id, label, field = id) => col(id, label, (r) => r[field] ?? '', { sort: (r) => r[field] ?? -1, money: true })
+const group = (id, label, value) => ({ id, label, value: (r) => value(r) || 'Not given' })
+// Typed-in place names: "pune " and "Pune" are one group.
+const place = (text) => titleCase(String(text ?? '').trim().toLowerCase())
+const monthGroup = (label = 'Month') => ({ id: 'month', label, value: (r) => month(r.date), order: (r) => r.date })
 
-// Each source: rows(db), dateField, columns [{ id, label, value(row) }], groups [{ id, label, value(row) }], metric.
-export function sources(db) {
-  const l = lookups(db)
-  const subscriptionsSource = {
-    label: 'Subscriptions',
-    noun: 'subscriptions',
-    rows: () => db.subscriptions,
-    dateField: 'start',
-    link: (s) => `/admin/subscriptions/${s.id}`,
-    metric: { label: 'Amount', value: (s) => s.amount, money: true },
+const connectionStatus = { visible: 'Number visible', expired: 'Expired' }
+const creditStatus = { paid: 'Paid', test: 'Test purchase', unlock: 'Number unlocked', staff: 'Changed by staff', refund: 'Pack refunded' }
+const paymentStatus = { paid: 'Paid', test: 'Test payment', refunded: 'Refunded' }
+const kindLabel = (kind) => ({ pack: 'Contact pack', boost: 'Boost' })[kind] ?? kind
+const itemLabel = (r) => (r.kind === 'pack' ? `${packLabel(r.item)} pack` : boostPlanLabel(r.item))
+
+export const sources = {
+  users: {
+    label: 'Users', noun: 'users',
+    link: (r) => `/admin/${r.role}s/${r.id}`,
+    status: (r) => titleCase(r.status),
     columns: [
-      { id: 'id', label: 'Subscription ID', value: (s) => s.id },
-      { id: 'user', label: 'User', value: (s) => l.name(s.userId) },
-      { id: 'role', label: 'User Type', value: (s) => titleCase(l.user(s.userId)?.role ?? '') },
-      { id: 'plan', label: 'Plan', value: (s) => l.plan(s.planId) },
-      { id: 'start', label: 'Start Date', value: (s) => date(s.start) },
-      { id: 'end', label: 'End Date', value: (s) => date(s.end) },
-      { id: 'amount', label: 'Amount (₹)', value: (s) => s.amount },
-      { id: 'autoRenew', label: 'Auto Renew', value: (s) => yesNo(s.autoRenew) },
-      { id: 'renewal', label: 'Renewal', value: (s) => yesNo(s.renewedFrom) },
-      { id: 'status', label: 'Status', value: (s) => titleCase(subscriptionStatus(s)) },
+      col('id', 'User ID', (r) => r.id, { sort: (r) => r.id }),
+      col('name', 'Name', (r) => r.name),
+      col('role', 'User Type', (r) => roleLabel(r.role)),
+      col('phone', 'Mobile', (r) => r.phone),
+      col('state', 'State', (r) => r.state),
+      col('district', 'District', (r) => r.district),
+      col('language', 'Language', (r) => r.language),
+      numberCol('listings', 'Listings'),
+      numberCol('unlocks', 'Numbers Unlocked', 'unlocks'),
+      numberCol('credits', 'Credits Left', 'credits'),
+      dateCol('joined', 'Joined', 'date'),
+      col('lastLogin', 'Last Login', (r) => (r.lastLogin ? dateTime(r.lastLogin) : 'Never'), { sort: (r) => r.lastLogin ?? '' }),
+      col('status', 'Status', (r) => titleCase(r.status)),
     ],
     groups: [
-      { id: 'plan', label: 'Plan', value: (s) => l.plan(s.planId) },
-      { id: 'status', label: 'Status', value: (s) => titleCase(subscriptionStatus(s)) },
-      { id: 'role', label: 'User Type', value: (s) => titleCase(l.user(s.userId)?.role ?? 'Deleted') },
-      { id: 'month', label: 'Month', value: (s) => month(s.start), order: (s) => s.start },
+      group('role', 'User Type', (r) => roleLabel(r.role)),
+      group('district', 'District', (r) => place(r.district)),
+      group('state', 'State', (r) => r.state),
+      group('language', 'Language', (r) => r.language),
+      group('status', 'Status', (r) => titleCase(r.status)),
+      monthGroup('Month Joined'),
     ],
-  }
-  const txnColumns = [
-    { id: 'id', label: 'Transaction ID', value: (t) => t.id },
-    { id: 'user', label: 'User', value: (t) => l.name(t.userId) },
-    { id: 'role', label: 'User Type', value: (t) => titleCase(l.user(t.userId)?.role ?? '') },
-    { id: 'plan', label: 'Plan', value: (t) => l.plan(t.planId) },
-    { id: 'amount', label: 'Amount (₹)', value: (t) => t.amount },
-    { id: 'method', label: 'Method', value: (t) => t.method },
-    { id: 'reference', label: 'Reference', value: (t) => t.gatewayRef },
-    { id: 'date', label: 'Date & Time', value: (t) => dateTime(t.createdAt) },
-    { id: 'status', label: 'Status', value: (t) => titleCase(t.status) },
-  ]
-  const txnGroups = [
-    { id: 'month', label: 'Month', value: (t) => month(t.createdAt), order: (t) => t.createdAt },
-    { id: 'plan', label: 'Plan', value: (t) => l.plan(t.planId) },
-    { id: 'method', label: 'Payment Method', value: (t) => t.method },
-    { id: 'role', label: 'User Type', value: (t) => titleCase(l.user(t.userId)?.role ?? 'Deleted') },
-  ]
-  return {
-    users: {
-      label: 'Users',
-      noun: 'users',
-      rows: () => db.users,
-      dateField: 'joinedAt',
-      link: (u) => `/admin/${u.role}s/${u.id}`,
-      columns: [
-        { id: 'id', label: 'User ID', value: (u) => u.id },
-        { id: 'name', label: 'Name', value: (u) => u.name },
-        { id: 'role', label: 'User Type', value: (u) => titleCase(u.role) },
-        { id: 'phone', label: 'Mobile', value: (u) => u.phone },
-        { id: 'email', label: 'Email', value: (u) => u.email },
-        { id: 'company', label: 'Company', value: (u) => u.company ?? '' },
-        { id: 'district', label: 'District', value: (u) => u.district },
-        { id: 'taluka', label: 'Taluka', value: (u) => u.taluka },
-        { id: 'plan', label: 'Plan', value: (u) => l.plan(u.planId) },
-        { id: 'verified', label: 'Verified', value: (u) => yesNo(u.verified) },
-        { id: 'source', label: 'Source', value: (u) => titleCase(u.source) },
-        { id: 'language', label: 'Language', value: (u) => u.language },
-        { id: 'joined', label: 'Joined', value: (u) => date(u.joinedAt) },
-        { id: 'lastLogin', label: 'Last Login', value: (u) => dateTime(u.lastLogin) },
-        { id: 'status', label: 'Status', value: (u) => titleCase(u.status) },
-      ],
-      groups: [
-        { id: 'role', label: 'User Type', value: (u) => titleCase(u.role) },
-        { id: 'district', label: 'District', value: (u) => u.district },
-        { id: 'status', label: 'Status', value: (u) => titleCase(u.status) },
-        { id: 'plan', label: 'Plan', value: (u) => l.plan(u.planId) },
-        { id: 'source', label: 'Source', value: (u) => titleCase(u.source) },
-        { id: 'language', label: 'Language', value: (u) => u.language },
-        { id: 'month', label: 'Month Joined', value: (u) => month(u.joinedAt), order: (u) => u.joinedAt },
-      ],
-    },
-    crops: {
-      label: 'Crop Listings',
-      noun: 'listings',
-      rows: () => db.listings,
-      dateField: 'createdAt',
-      link: (x) => `/admin/listings/${x.id}`,
-      metric: { label: 'Quantity (Ton eq.)', value: (x) => (x.unit === 'Quintal' ? x.quantity / 10 : x.quantity) },
-      columns: [
-        { id: 'id', label: 'Listing ID', value: (x) => x.id },
-        { id: 'crop', label: 'Crop', value: (x) => l.crop(x.crop) },
-        { id: 'variety', label: 'Variety', value: (x) => x.variety },
-        { id: 'category', label: 'Category', value: (x) => x.category },
-        { id: 'farmer', label: 'Farmer', value: (x) => l.name(x.farmerId) },
-        { id: 'district', label: 'District', value: (x) => x.district },
-        { id: 'quantity', label: 'Quantity', value: (x) => `${x.quantity} ${x.unit}` },
-        { id: 'price', label: 'Price (₹/unit)', value: (x) => x.price },
-        { id: 'grade', label: 'Grade', value: (x) => x.grade },
-        { id: 'views', label: 'Views', value: (x) => x.views },
-        { id: 'inquiries', label: 'Inquiries', value: (x) => x.inquiries },
-        { id: 'created', label: 'Listed On', value: (x) => date(x.createdAt) },
-        { id: 'status', label: 'Status', value: (x) => titleCase(x.status) },
-      ],
-      groups: [
-        { id: 'crop', label: 'Crop', value: (x) => l.crop(x.crop) },
-        { id: 'category', label: 'Category', value: (x) => x.category },
-        { id: 'district', label: 'District', value: (x) => x.district },
-        { id: 'status', label: 'Status', value: (x) => titleCase(x.status) },
-        { id: 'grade', label: 'Grade', value: (x) => x.grade },
-      ],
-    },
-    requirements: {
-      label: 'Buyer Requirements',
-      noun: 'requirements',
-      rows: () => db.requirements,
-      dateField: 'createdAt',
-      link: (q) => `/admin/requirements/${q.id}`,
-      metric: { label: 'Est. Value', value: (q) => q.quantity * q.price, money: true },
-      columns: [
-        { id: 'id', label: 'Requirement ID', value: (q) => q.id },
-        { id: 'buyer', label: 'Buyer', value: (q) => l.party(q.buyerId) },
-        { id: 'crop', label: 'Crop', value: (q) => l.crop(q.crop) },
-        { id: 'quantity', label: 'Quantity', value: (q) => `${q.quantity} ${q.unit}` },
-        { id: 'price', label: 'Expected Price (₹)', value: (q) => q.price },
-        { id: 'district', label: 'District', value: (q) => q.district },
-        { id: 'requiredBy', label: 'Required By', value: (q) => date(q.requiredBy) },
-        { id: 'responses', label: 'Responses', value: (q) => q.responses.length },
-        { id: 'priority', label: 'High Priority', value: (q) => yesNo(q.priority) },
-        { id: 'created', label: 'Posted On', value: (q) => date(q.createdAt) },
-        { id: 'status', label: 'Status', value: (q) => titleCase(q.status) },
-      ],
-      groups: [
-        { id: 'crop', label: 'Crop', value: (q) => l.crop(q.crop) },
-        { id: 'district', label: 'District', value: (q) => q.district },
-        { id: 'status', label: 'Status', value: (q) => titleCase(q.status) },
-        { id: 'type', label: 'Purchase Type', value: (q) => q.purchaseType },
-      ],
-    },
-    connections: {
-      label: 'Connections',
-      noun: 'connections',
-      rows: () => db.connections,
-      dateField: 'createdAt',
-      link: (c) => `/admin/connections/${c.id}`,
-      metric: { label: 'Deal Value', value: (c) => c.quantity * c.price, money: true },
-      columns: [
-        { id: 'id', label: 'Connection ID', value: (c) => c.id },
-        { id: 'farmer', label: 'Farmer', value: (c) => l.name(c.farmerId) },
-        { id: 'buyer', label: 'Buyer', value: (c) => l.party(c.buyerId) },
-        { id: 'crop', label: 'Crop', value: (c) => l.crop(c.crop) },
-        { id: 'quantity', label: 'Quantity', value: (c) => `${c.quantity} ${c.unit}` },
-        { id: 'price', label: 'Price (₹/unit)', value: (c) => c.price },
-        { id: 'type', label: 'Type', value: (c) => titleCase(c.type) },
-        { id: 'stage', label: 'Stage', value: (c) => c.stage },
-        { id: 'created', label: 'Connected On', value: (c) => date(c.createdAt) },
-        { id: 'status', label: 'Status', value: (c) => titleCase(c.status) },
-      ],
-      groups: [
-        { id: 'status', label: 'Status', value: (c) => titleCase(c.status) },
-        { id: 'crop', label: 'Crop', value: (c) => l.crop(c.crop) },
-        { id: 'type', label: 'Type', value: (c) => titleCase(c.type) },
-        { id: 'district', label: 'Farmer District', value: (c) => l.user(c.farmerId)?.district ?? 'Unknown' },
-      ],
-    },
-    transactions: {
-      label: 'Transactions',
-      noun: 'transactions',
-      rows: () => db.transactions,
-      dateField: 'createdAt',
-      link: (t) => `/admin/transactions/${t.id}`,
-      metric: { label: 'Amount', value: (t) => t.amount, money: true },
-      columns: txnColumns,
-      groups: [{ id: 'status', label: 'Status', value: (t) => titleCase(t.status) }, ...txnGroups],
-    },
-    revenue: {
-      label: 'Revenue',
-      noun: 'payments',
-      rows: () => db.transactions.filter((t) => t.status === 'successful'),
-      dateField: 'createdAt',
-      link: (t) => `/admin/transactions/${t.id}`,
-      metric: { label: 'Revenue', value: (t) => t.amount, money: true },
-      columns: txnColumns.filter((c) => c.id !== 'status'),
-      groups: txnGroups,
-    },
-    subscriptions: subscriptionsSource,
-  }
+  },
+  crops: {
+    label: 'Crop Listings', noun: 'listings',
+    link: (r) => `/admin/listings/${r.id}`,
+    status: (r) => listingStatusLabels[r.status] ?? titleCase(r.status),
+    metric: { label: 'Views', value: (r) => r.views },
+    columns: [
+      col('id', 'Listing ID', (r) => r.id, { sort: (r) => r.id }),
+      col('crop', 'Crop', (r) => r.crop),
+      col('category', 'Category', (r) => r.category),
+      col('farmer', 'Farmer', (r) => r.farmer),
+      col('district', 'District', (r) => r.district),
+      col('quantity', 'Quantity', (r) => amount(r.quantity, r.unit), { sort: (r) => r.quantity }),
+      moneyCol('price', 'Price (₹/unit)'),
+      moneyCol('pricePerQuintal', 'Price (₹/quintal)'),
+      col('grade', 'Grade', (r) => r.grade),
+      numberCol('views', 'Views'),
+      numberCol('saves', 'Saved'),
+      numberCol('unlocks', 'Numbers Unlocked'),
+      col('boosted', 'Boosted Now', (r) => yesNo(r.boosted)),
+      dateCol('listed', 'Listed On', 'date'),
+      col('status', 'Status', (r) => listingStatusLabels[r.status] ?? titleCase(r.status)),
+    ],
+    groups: [
+      group('category', 'Category', (r) => r.category),
+      group('crop', 'Crop', (r) => r.crop),
+      group('district', 'District', (r) => place(r.district)),
+      group('state', 'State', (r) => r.state),
+      group('status', 'Status', (r) => listingStatusLabels[r.status] ?? r.status),
+      group('grade', 'Grade', (r) => r.grade),
+      monthGroup('Month Listed'),
+    ],
+  },
+  requirements: {
+    label: 'Buyer Requirements', noun: 'requirements',
+    link: (r) => `/admin/requirements/${r.id}`,
+    status: (r) => requirementStatusLabels[r.status] ?? titleCase(r.status),
+    metric: { label: 'Offers', value: (r) => r.offers },
+    columns: [
+      col('id', 'Requirement ID', (r) => r.id, { sort: (r) => r.id }),
+      col('crop', 'Crop', (r) => r.crop),
+      col('category', 'Category', (r) => r.category),
+      col('buyer', 'Buyer', (r) => r.buyer),
+      col('quantity', 'Quantity', (r) => amount(r.quantity, r.unit), { sort: (r) => r.quantity }),
+      moneyCol('price', 'Expected Price (₹/unit)'),
+      col('district', 'District', (r) => r.district),
+      dateCol('neededBy', 'Needed By'),
+      numberCol('offers', 'Offers'),
+      dateCol('posted', 'Posted On', 'date'),
+      col('status', 'Status', (r) => requirementStatusLabels[r.status] ?? titleCase(r.status)),
+    ],
+    groups: [
+      group('category', 'Category', (r) => r.category),
+      group('crop', 'Crop', (r) => r.crop),
+      group('district', 'District', (r) => place(r.district)),
+      group('status', 'Status', (r) => requirementStatusLabels[r.status] ?? r.status),
+      monthGroup('Month Posted'),
+    ],
+  },
+  connections: {
+    label: 'Connections', noun: 'numbers unlocked',
+    link: (r) => (r.requirementId ? `/admin/requirements/${r.requirementId}` : r.listingId ? `/admin/listings/${r.listingId}` : '/admin/connections'),
+    status: (r) => connectionStatus[r.status] ?? r.status,
+    columns: [
+      col('id', 'Unlock ID', (r) => r.id, { sort: (r) => r.id }),
+      col('buyer', 'Buyer', (r) => r.buyer),
+      col('farmer', 'Farmer', (r) => r.farmer),
+      col('farmerDistrict', 'Farmer District', (r) => r.farmerDistrict),
+      col('crop', 'Crop', (r) => r.crop),
+      col('category', 'Category', (r) => r.category),
+      col('source', 'Unlocked From', (r) => (r.source === 'offer' ? 'Offer on a requirement' : 'Crop listing')),
+      dateCol('unlocked', 'Unlocked On', 'date'),
+      dateCol('expiresAt', 'Visible Until'),
+      col('status', 'Status', (r) => connectionStatus[r.status] ?? r.status),
+    ],
+    groups: [
+      group('category', 'Category', (r) => r.category),
+      group('crop', 'Crop', (r) => r.crop),
+      group('farmerDistrict', 'Farmer District', (r) => place(r.farmerDistrict)),
+      group('source', 'Unlocked From', (r) => (r.source === 'offer' ? 'Offer on a requirement' : 'Crop listing')),
+      group('buyer', 'Buyer', (r) => r.buyer),
+      group('status', 'Status', (r) => connectionStatus[r.status]),
+      monthGroup(),
+    ],
+  },
+  credits: {
+    label: 'Credit History', noun: 'credit changes',
+    link: () => '/admin/transactions',
+    status: (r) => creditStatus[r.status] ?? r.status,
+    metric: { label: 'Net Credits', value: (r) => r.change },
+    columns: [
+      col('id', 'Entry ID', (r) => r.id, { sort: (r) => r.id }),
+      col('buyer', 'Buyer', (r) => r.buyer),
+      col('reason', 'Reason', (r) => creditReasonLabels[r.reason] ?? r.reason),
+      numberCol('change', 'Change'),
+      numberCol('balance', 'Balance After'),
+      col('pack', 'Pack', (r) => (r.pack ? packLabel(r.pack) : '')),
+      moneyCol('amount', 'Amount Paid (₹)'),
+      col('testMode', 'Test', (r) => yesNo(r.testMode)),
+      col('by', 'Changed By', (r) => r.by),
+      col('note', 'Note', (r) => r.note),
+      col('date', 'Date & Time', (r) => dateTime(r.date), { sort: (r) => r.date }),
+      col('status', 'Status', (r) => creditStatus[r.status] ?? r.status),
+    ],
+    groups: [
+      group('reason', 'Reason', (r) => creditReasonLabels[r.reason] ?? r.reason),
+      group('buyer', 'Buyer', (r) => r.buyer),
+      group('pack', 'Pack', (r) => (r.pack ? packLabel(r.pack) : 'No pack')),
+      monthGroup(),
+    ],
+  },
+  // Payments where money changed hands (packs and boosts), refunded ones included. Test payments add nothing.
+  revenue: {
+    label: 'Revenue', noun: 'payments',
+    link: (r) => `/admin/payments/${r.id}`,
+    status: (r) => paymentStatus[r.status] ?? r.status,
+    metric: { label: 'Net Revenue', value: (r) => (r.testMode ? 0 : r.net), money: true },
+    columns: [
+      col('id', 'Payment', (r) => r.id, { sort: (r) => r.id }),
+      col('payer', 'Paid By', (r) => r.payer),
+      col('role', 'User Type', (r) => roleLabel(r.role)),
+      col('district', 'District', (r) => r.district),
+      col('kind', 'Type', (r) => kindLabel(r.kind)),
+      col('item', 'Item', itemLabel),
+      col('crop', 'Listing', (r) => r.crop),
+      moneyCol('amount', 'Amount (₹)'),
+      moneyCol('refunded', 'Refunded (₹)'),
+      moneyCol('net', 'Net (₹)'),
+      col('testMode', 'Test', (r) => yesNo(r.testMode)),
+      col('paymentId', 'Gateway Payment ID', (r) => r.paymentId),
+      col('date', 'Paid At', (r) => dateTime(r.date), { sort: (r) => r.date }),
+      col('status', 'Status', (r) => paymentStatus[r.status] ?? r.status),
+    ],
+    groups: [
+      group('kind', 'Type', (r) => kindLabel(r.kind)),
+      group('item', 'Item', itemLabel),
+      group('role', 'User Type', (r) => roleLabel(r.role)),
+      group('district', 'District', (r) => place(r.district)),
+      group('status', 'Status', (r) => paymentStatus[r.status]),
+      monthGroup(),
+    ],
+  },
+  boosts: {
+    label: 'Boosts', noun: 'boosts',
+    link: (r) => `/admin/listings/${r.listingId}`,
+    status: (r) => titleCase(r.status),
+    metric: { label: 'Hours', value: (r) => r.hours },
+    columns: [
+      col('id', 'Boost ID', (r) => r.id, { sort: (r) => r.id }),
+      col('crop', 'Listing', (r) => r.crop),
+      col('category', 'Category', (r) => r.category),
+      col('farmer', 'Farmer', (r) => r.farmer),
+      col('district', 'District', (r) => r.district),
+      col('plan', 'Plan', (r) => boostPlanLabel(r.plan)),
+      numberCol('hours', 'Hours'),
+      numberCol('shown', 'Shown'),
+      numberCol('opened', 'Opened'),
+      col('clickRate', 'Click Rate', (r) => (r.clickRate === null ? '' : `${(r.clickRate * 100).toFixed(1)}%`), { sort: (r) => r.clickRate ?? -1 }),
+      numberCol('views', 'Views'),
+      dateCol('started', 'Started', 'date'),
+      dateCol('endsAt', 'Ends'),
+      col('status', 'Status', (r) => titleCase(r.status)),
+    ],
+    groups: [
+      group('plan', 'Plan', (r) => boostPlanLabel(r.plan)),
+      group('category', 'Category', (r) => r.category),
+      group('district', 'District', (r) => place(r.district)),
+      group('status', 'Status', (r) => titleCase(r.status)),
+      monthGroup(),
+    ],
+  },
 }
 
 export const reportInfo = {
-  users: ['User Reports', 'Registrations, verification and activity of farmers and buyers.'],
-  crops: ['Crop Reports', 'Crop listings by crop, district, grade and status.'],
-  transactions: ['Transaction Reports', 'Every payment with method and status.'],
-  revenue: ['Revenue Reports', 'Successful payments by month, plan and method.'],
-  subscriptions: ['Subscription Reports', 'Plan purchases, renewals and expiries.'],
-  connections: ['Connection Reports', 'Farmer–buyer connections and deal value.'],
-  requirements: ['Requirement Reports', 'Buyer demand by crop and district.'],
+  users: ['User Reports', 'Farmers and buyers: where they are, when they joined and what they did.'],
+  crops: ['Crop Reports', 'Crop listings by category, district, grade and status.'],
+  requirements: ['Requirement Reports', 'Buyer demand by crop and district, with farmer offers.'],
+  connections: ['Connection Reports', 'Farmer numbers unlocked by buyers.'],
+  credits: ['Credit History', 'Every contact credit added, used or changed by staff.'],
+  revenue: ['Revenue Reports', 'Payments for contact packs and boosts, less refunds.'],
+  boosts: ['Boost Reports', 'Listing boosts with how often they were shown and opened.'],
 }
 
-// Seeded saved reports store a label ("Last 30 Days"); new ones store the range id.
-export const rangeIdFromLabel = { Today: 'today', 'Last 7 Days': '7d', 'Last 30 Days': '30d', 'Last 90 Days': '90d', 'This Month': 'month', 'All Time': 'all' }
-
 // Rows grouped by one field: [{ key, count, total }], largest first (or in time order for months).
-export function groupRows(rows, group, metric) {
+export function groupRows(rows, by, metric) {
   const map = new Map()
   for (const row of rows) {
-    const key = group.value(row)
-    const entry = map.get(key) ?? { key, count: 0, total: 0, order: group.order?.(row) ?? '' }
+    const key = by.value(row)
+    const entry = map.get(key) ?? { key, count: 0, total: 0, order: by.order?.(row) ?? '' }
     entry.count += 1
-    entry.total += metric ? metric.value(row) : 0
-    if (group.order && group.order(row) < entry.order) entry.order = group.order(row)
+    entry.total += metric ? (metric.value(row) ?? 0) : 0
+    if (by.order && by.order(row) < entry.order) entry.order = by.order(row)
     map.set(key, entry)
   }
   const list = [...map.values()]
-  return group.order ? list.sort((a, b) => a.order.localeCompare(b.order)) : list.sort((a, b) => (metric ? b.total - a.total : b.count - a.count))
+  return by.order ? list.sort((a, b) => a.order.localeCompare(b.order)) : list.sort((a, b) => (metric ? b.total - a.total : b.count - a.count))
 }
 
-export async function saveReport(fields) {
-  const name = await confirmAction({ title: 'Save report', text: 'Saved reports appear on the Reports overview so you can open them again.', confirmLabel: 'Save', reason: 'Report name' })
-  if (name === false) return
-  if (!name.trim()) return toast('Enter a name to save the report', 'error')
-  insertRecord('savedReports', { id: nextId('savedReports', 'RP', 3), name: name.trim(), createdAt: new Date().toISOString(), ...fields })
-  toast(`Saved “${name.trim()}”`)
+// Saves a report for every staff member (name asked in a dialog). Returns the saved report or null.
+export async function saveReport({ kind, source, config }) {
+  const name = await confirmAction({ title: 'Save report', text: 'Saved reports are listed on the Reports overview for all staff.', confirmLabel: 'Save', reason: 'Report name' })
+  if (name === false) return null
+  if (!name.trim()) {
+    toast('Enter a name to save the report', 'error')
+    return null
+  }
+  try {
+    const saved = await send(SAVED_PATH, { name: name.trim(), kind, source, config })
+    refresh(SAVED_PATH)
+    toast(`Saved “${saved.name}”`)
+    return saved
+  } catch (error) {
+    toast(problem(error), 'error')
+    return null
+  }
+}
+
+export async function updateReport(report, config) {
+  try {
+    await send(`${SAVED_PATH}${report.id}/`, { config }, 'PATCH')
+    refresh(SAVED_PATH)
+    toast(`Updated “${report.name}”`)
+  } catch (error) {
+    toast(problem(error), 'error')
+  }
+}
+
+export async function deleteReport(report) {
+  const ok = await confirmAction({ title: `Delete “${report.name}”?`, text: 'It is removed for all staff.', danger: true, confirmLabel: 'Delete' })
+  if (ok === false) return
+  try {
+    await send(`${SAVED_PATH}${report.id}/`, undefined, 'DELETE')
+    refresh(SAVED_PATH)
+    toast('Report deleted')
+  } catch (error) {
+    toast(problem(error), 'error')
+  }
+}
+
+// Link that opens a saved report with its period and grouping.
+export function savedReportLink(report) {
+  if (report.kind === 'custom') return `/admin/reports/custom?report=${report.id}`
+  const params = new URLSearchParams()
+  if (report.config.range && report.config.range !== '30d') params.set('range', report.config.range)
+  if (report.config.group) params.set('group', report.config.group)
+  return `/admin/reports/${report.source}${params.size ? `?${params}` : ''}`
 }

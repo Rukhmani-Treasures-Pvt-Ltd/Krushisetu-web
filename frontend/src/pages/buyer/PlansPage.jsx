@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ArrowLeft, Check, CircleCheck, Phone } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { buyPack, contactCredits, pricePerContact, usePacks } from '../../lib/buyer.js'
+import { contactCredits, pricePerContact, usePacks } from '../../lib/buyer.js'
 import { useT } from '../../lib/i18n.js'
+import { pay, paymentMessage, usePaymentConfig } from '../../lib/payments.js'
 
 const card = 'rounded-2xl border border-card-line bg-white p-5 shadow-sm'
 
@@ -17,23 +18,29 @@ function PlansPage({ account }) {
   const back = safeBack(params.get('back'))
   const [packId, setPackId] = useState(null)
   const [done, setDone] = useState(null)
-  const [failed, setFailed] = useState(false)
+  // What went wrong, or why nothing happened (checkout closed, payment declined).
+  const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
-  const { items: packs, status, testMode } = usePacks()
+  const { items: packs, status } = usePacks()
+  const payments = usePaymentConfig()
   const chosen = packs.find(({ id }) => id === packId)
   const credits = contactCredits(account)
 
   async function handleBuy() {
     if (busy) return
     setBusy(true)
-    setFailed(false)
+    setMessage(null)
     try {
-      const { added, credits: total } = await buyPack(chosen.id)
-      setDone({ added, total })
-      setPackId(null)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    } catch {
-      setFailed(true)
+      const outcome = await pay({ kind: 'pack', item: chosen.id }, { label: text.summary(text.packs[chosen.id], chosen.contacts) })
+      if (outcome.status === 'paid') {
+        setDone({ added: outcome.payment.result.credits, total: outcome.credits })
+        setPackId(null)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        setMessage(paymentMessage(t, outcome))
+      }
+    } catch (error) {
+      setMessage(paymentMessage(t, error))
     } finally {
       setBusy(false)
     }
@@ -73,12 +80,17 @@ function PlansPage({ account }) {
               </span>
               <h2 className="mt-4 text-xl font-bold text-foreground">{text.successTitle}</h2>
               <p className="mt-2 text-muted">{text.successText(done.added, done.total)}</p>
-              <Link
-                to={back ?? '/explore'}
-                className="shine mt-6 inline-flex h-11 items-center rounded-full bg-primary px-6 font-semibold text-white shadow-md shadow-primary/20 transition hover:bg-primary/90"
-              >
-                {back ? text.backToListing : text.exploreCrops}
-              </Link>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Link
+                  to={back ?? '/explore'}
+                  className="shine inline-flex h-11 items-center rounded-full bg-primary px-6 font-semibold text-white shadow-md shadow-primary/20 transition hover:bg-primary/90"
+                >
+                  {back ? text.backToListing : text.exploreCrops}
+                </Link>
+                <Link to="/payments" className="inline-flex h-11 items-center rounded-full border-2 border-primary/20 px-6 font-medium text-foreground transition hover:border-primary/50">
+                  {t.pay.history}
+                </Link>
+              </div>
             </section>
           ) : (
             <section className={card}>
@@ -142,16 +154,18 @@ function PlansPage({ account }) {
               <button
                 type="button"
                 onClick={handleBuy}
-                disabled={busy || !testMode}
+                disabled={busy || !payments.available}
                 className="shine flex h-12 disabled:opacity-60 shrink-0 items-center gap-2 rounded-full bg-primary px-6 font-semibold text-white shadow-lg shadow-primary/25 transition hover:-translate-y-0.5 hover:bg-primary/90"
               >
                 {text.buyFor(chosen.price.toLocaleString('en-IN'))}
               </button>
             </div>
-            <p className="mt-2 text-xs text-muted">{testMode ? text.testMode : text.paymentsSoon}</p>
-            {failed && (
+            {(payments.status === 'ready' || payments.status === 'error') && (
+              <p className="mt-2 text-xs text-muted">{payments.testMode ? t.pay.testNote : payments.available ? t.pay.secureNote : t.pay.unavailable}</p>
+            )}
+            {message && (
               <p role="alert" className="mt-1 text-sm text-red-600">
-                {text.saveError}
+                {message}
               </p>
             )}
           </div>

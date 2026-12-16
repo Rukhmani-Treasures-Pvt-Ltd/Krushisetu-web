@@ -532,7 +532,10 @@ class PlansView(APIView):
         return Response({
             'testMode': settings.PAYMENTS_TEST_MODE,
             'packs': [{**pack, 'sold': sold.get(pack['id'], 0)} for pack in pack_list()],
-            'boosts': [{'id': plan_id, 'hours': hours, 'listings': boosts.get(plan_id, 0)} for plan_id, hours in settings.BOOST_PLANS.items()],
+            'boosts': [
+                {'id': plan_id, 'hours': hours, 'price': settings.BOOST_PRICES.get(plan_id), 'listings': boosts.get(plan_id, 0)}
+                for plan_id, hours in settings.BOOST_PLANS.items()
+            ],
         })
 
 
