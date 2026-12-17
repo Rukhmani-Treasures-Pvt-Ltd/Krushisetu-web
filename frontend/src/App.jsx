@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import BackToTop from './components/BackToTop.jsx'
@@ -6,46 +7,68 @@ import { ListingDialogHost } from './components/ListingDialog.jsx'
 import { TestCheckoutHost } from './components/TestCheckout.jsx'
 import { useAccount } from './lib/account.js'
 import { chooseLanguageFirst } from './lib/language.js'
-import ComingSoonPage from './pages/ComingSoonPage.jsx'
 import ExplorePage from './pages/ExplorePage.jsx'
 import LandingPage from './pages/LandingPage.jsx'
-import PolicyPage from './pages/PolicyPage.jsx'
-import NotificationsPage from './pages/NotificationsPage.jsx'
-import PaymentsPage from './pages/PaymentsPage.jsx'
-import ArticlePage from './pages/content/ArticlePage.jsx'
-import BlogPage from './pages/content/BlogPage.jsx'
-import FaqPage from './pages/content/FaqPage.jsx'
-import AskPage from './pages/help/AskPage.jsx'
-import HelpPage from './pages/help/HelpPage.jsx'
-import TicketPage from './pages/help/TicketPage.jsx'
-import ProfilePage from './pages/ProfilePage.jsx'
-import LanguagePage from './pages/auth/LanguagePage.jsx'
-import LoginPage from './pages/auth/LoginPage.jsx'
-import GoogleLinkPage from './pages/auth/GoogleLinkPage.jsx'
-import LoginPhonePage from './pages/auth/LoginPhonePage.jsx'
-import RolePage from './pages/auth/RolePage.jsx'
-import SignupDonePage from './pages/auth/SignupDonePage.jsx'
-import SignupFormPage from './pages/auth/SignupFormPage.jsx'
-import BuyerHomePage from './pages/buyer/BuyerHomePage.jsx'
-import BuyerRequirementPage from './pages/buyer/BuyerRequirementPage.jsx'
-import ContactsPage from './pages/buyer/ContactsPage.jsx'
-import MyRequirementsPage from './pages/buyer/MyRequirementsPage.jsx'
-import PlansPage from './pages/buyer/PlansPage.jsx'
-import RequirementFormPage from './pages/buyer/RequirementFormPage.jsx'
-import BoostPage from './pages/farmer/BoostPage.jsx'
-import DashboardPage from './pages/farmer/DashboardPage.jsx'
-import FarmerRequirementPage from './pages/farmer/FarmerRequirementPage.jsx'
-import MyListingsPage from './pages/farmer/MyListingsPage.jsx'
-import PublishedPage from './pages/farmer/PublishedPage.jsx'
-import RequirementsBoardPage from './pages/farmer/RequirementsBoardPage.jsx'
-import SellPage from './pages/farmer/SellPage.jsx'
+
+// Pages are downloaded when they are first opened, so the first visit loads only what it shows.
+// After a new version is put live, an old page file can be gone: the site then reloads once.
+const RELOADED = 'krushisetu.reloaded'
+const lazyPage = (load) =>
+  lazy(() =>
+    load().then(
+      (page) => {
+        sessionStorage.removeItem(RELOADED)
+        return page
+      },
+      (error) => {
+        if (sessionStorage.getItem(RELOADED)) throw error
+        sessionStorage.setItem(RELOADED, '1')
+        window.location.reload()
+        return new Promise(() => {})
+      },
+    ),
+  )
+
+const ComingSoonPage = lazyPage(() => import('./pages/ComingSoonPage.jsx'))
+const PolicyPage = lazyPage(() => import('./pages/PolicyPage.jsx'))
+const NotificationsPage = lazyPage(() => import('./pages/NotificationsPage.jsx'))
+const PaymentsPage = lazyPage(() => import('./pages/PaymentsPage.jsx'))
+const ArticlePage = lazyPage(() => import('./pages/content/ArticlePage.jsx'))
+const BlogPage = lazyPage(() => import('./pages/content/BlogPage.jsx'))
+const FaqPage = lazyPage(() => import('./pages/content/FaqPage.jsx'))
+const AskPage = lazyPage(() => import('./pages/help/AskPage.jsx'))
+const HelpPage = lazyPage(() => import('./pages/help/HelpPage.jsx'))
+const TicketPage = lazyPage(() => import('./pages/help/TicketPage.jsx'))
+const ProfilePage = lazyPage(() => import('./pages/ProfilePage.jsx'))
+const LanguagePage = lazyPage(() => import('./pages/auth/LanguagePage.jsx'))
+const LoginPage = lazyPage(() => import('./pages/auth/LoginPage.jsx'))
+const GoogleLinkPage = lazyPage(() => import('./pages/auth/GoogleLinkPage.jsx'))
+const LoginPhonePage = lazyPage(() => import('./pages/auth/LoginPhonePage.jsx'))
+const RolePage = lazyPage(() => import('./pages/auth/RolePage.jsx'))
+const SignupDonePage = lazyPage(() => import('./pages/auth/SignupDonePage.jsx'))
+const SignupFormPage = lazyPage(() => import('./pages/auth/SignupFormPage.jsx'))
+const BuyerHomePage = lazyPage(() => import('./pages/buyer/BuyerHomePage.jsx'))
+const BuyerRequirementPage = lazyPage(() => import('./pages/buyer/BuyerRequirementPage.jsx'))
+const ContactsPage = lazyPage(() => import('./pages/buyer/ContactsPage.jsx'))
+const MyRequirementsPage = lazyPage(() => import('./pages/buyer/MyRequirementsPage.jsx'))
+const PlansPage = lazyPage(() => import('./pages/buyer/PlansPage.jsx'))
+const RequirementFormPage = lazyPage(() => import('./pages/buyer/RequirementFormPage.jsx'))
+const BoostPage = lazyPage(() => import('./pages/farmer/BoostPage.jsx'))
+const DashboardPage = lazyPage(() => import('./pages/farmer/DashboardPage.jsx'))
+const FarmerRequirementPage = lazyPage(() => import('./pages/farmer/FarmerRequirementPage.jsx'))
+const MyListingsPage = lazyPage(() => import('./pages/farmer/MyListingsPage.jsx'))
+const PublishedPage = lazyPage(() => import('./pages/farmer/PublishedPage.jsx'))
+const RequirementsBoardPage = lazyPage(() => import('./pages/farmer/RequirementsBoardPage.jsx'))
+const SellPage = lazyPage(() => import('./pages/farmer/SellPage.jsx'))
 
 // Each page fades in when the path changes.
 function Page() {
   const { pathname } = useLocation()
   return (
     <div key={pathname} className="animate-page">
-      <Outlet />
+      <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
+        <Outlet />
+      </Suspense>
     </div>
   )
 }

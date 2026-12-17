@@ -87,11 +87,3 @@ export function Checkbox({ label, className = '', ...props }) {
   )
 }
 
-export function FormSection({ title, children, columns = 'sm:grid-cols-2 lg:grid-cols-3' }) {
-  return (
-    <fieldset className="min-w-0">
-      {title && <legend className="mb-3 text-sm font-bold text-gray-900">{title}</legend>}
-      <div className={`grid gap-4 ${columns}`}>{children}</div>
-    </fieldset>
-  )
-}

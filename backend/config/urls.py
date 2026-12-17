@@ -7,7 +7,6 @@ from buyers.views import UnlockView
 from core.views import health
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
     path('api/health/', health, name='health'),
     path('api/auth/', include('accounts.urls')),
     path('api/listings/<int:pk>/unlock/', UnlockView.as_view(), name='listing-unlock'),
@@ -21,6 +20,10 @@ urlpatterns = [
     path('api/payments/', include('payments.urls')),
     path('api/admin/', include('adminpanel.urls')),
 ]
+
+if settings.DJANGO_ADMIN_URL:
+    # Off on the live site unless DJANGO_ADMIN_URL is set (config/settings.py).
+    urlpatterns.append(path(settings.DJANGO_ADMIN_URL, admin.site.urls))
 
 if settings.DEBUG:
     # Uploaded photos. In production the web server or cloud storage serves these instead.

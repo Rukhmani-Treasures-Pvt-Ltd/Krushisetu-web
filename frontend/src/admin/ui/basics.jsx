@@ -109,15 +109,3 @@ export function InfoList({ items, columns = 1 }) {
 }
 
 // "▲ +12.4% vs last week" under a big number.
-export function ChangeLine({ value, label }) {
-  if (value == null || !Number.isFinite(value)) return null
-  return (
-    <p className="mb-2 text-xs">
-      <span className={`font-semibold ${value >= 0 ? 'text-green-700' : 'text-red-600'}`}>
-        {value >= 0 ? '▲ +' : '▼ '}
-        {value.toFixed(1)}%
-      </span>{' '}
-      <span className="text-gray-500">{label}</span>
-    </p>
-  )
-}

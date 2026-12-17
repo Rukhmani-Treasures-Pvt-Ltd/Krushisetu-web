@@ -6,4 +6,4 @@ class AccountsConfig(AppConfig):
     verbose_name = 'Accounts'
 
     def ready(self):
-        from . import signals  # noqa: F401  (deletes profile photo files with their account)
+        from . import checks, signals  # noqa: F401  (startup checks; deletes profile photo files with their account)

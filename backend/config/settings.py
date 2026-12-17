@@ -174,8 +174,16 @@ REST_FRAMEWORK = {
     # Every endpoint needs a signed-in user unless it says otherwise (AllowAny).
     'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework_simplejwt.authentication.JWTAuthentication'],
     'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    # A safety net against scraping and floods on every endpoint without its own limit
+    # (per IP for visitors, per account when signed in). Far above what a person ever does.
+    'DEFAULT_THROTTLE_CLASSES': ['rest_framework.throttling.AnonRateThrottle', 'rest_framework.throttling.UserRateThrottle'],
+    # Behind a proxy (nginx, a load balancer) the visitor's IP is in X-Forwarded-For: set
+    # DJANGO_NUM_PROXIES to how many proxies are in front, or every visitor shares the proxy's limits.
+    'NUM_PROXIES': int(os.environ['DJANGO_NUM_PROXIES']) if os.environ.get('DJANGO_NUM_PROXIES') else None,
     # Per-IP limits for the sign-in endpoints (accounts.throttles.IpScopedThrottle).
     'DEFAULT_THROTTLE_RATES': {
+        'anon': '3000/hour',
+        'user': '6000/hour',
         'otp_send': '20/hour',
         'otp_verify': '60/hour',
         'signup': '20/hour',
@@ -249,6 +257,13 @@ PAYMENTS_TEST_MODE = PAYMENT_GATEWAY == 'simulator'
 if sys.argv[1:2] == ['test']:
     PAYMENT_GATEWAY, PAYMENTS_TEST_MODE = 'simulator', True
     RAZORPAY_KEY_ID = RAZORPAY_KEY_SECRET = RAZORPAY_WEBHOOK_SECRET = ''
+    # The site-wide safety-net limits would count every test request from 127.0.0.1 together.
+    REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'].update(anon=None, user=None)
+    # Tests empty the cache (cache.clear() empties a whole Redis database), so they get their own
+    # database (15) and never wipe the running site's cache.
+    import re
+
+    CACHES['default']['LOCATION'] = re.sub(r'(/\d+)?(\?.*)?$', lambda m: '/15' + (m.group(2) or ''), CACHES['default']['LOCATION'], count=1)
 
 # Contact packs buyers buy to unlock farmer numbers: credits and price in rupees.
 CONTACT_PACKS = {
@@ -304,6 +319,36 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 # CORS: the React app (Vite dev server) calls the API from another port.
 
 CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS', 'http://localhost:5173')
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS', '')
+
+
+# Security headers (all the time) and HTTPS-only rules (when DEBUG is off, i.e. on the live site).
+
+X_FRAME_OPTIONS = 'DENY'                       # no other site can show ours in a frame (clickjacking)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'
+SESSION_COOKIE_HTTPONLY = True
+if not DEBUG:
+    # The web server in front passes "X-Forwarded-Proto: https"; Django then knows the request was secure.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = env_bool('DJANGO_SSL_REDIRECT', True)  # http:// -> https://
+    SECURE_REDIRECT_EXEMPT = [r'^api/health/$']                  # the host's health check may use plain http
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True             # cookies only over https
+    # HSTS: browsers refuse plain http for this site for a year. Start lower (e.g. 3600) on the very
+    # first deploy if you are unsure the certificate works, then raise it.
+    SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_HSTS_SECONDS', 31536000))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool('DJANGO_HSTS_SUBDOMAINS', True)
+    SECURE_HSTS_PRELOAD = False
+
+# Django's own /admin/ (database tables). Staff use the React admin panel, so on the live site
+# it is off unless DJANGO_ADMIN_URL is set to a hard-to-guess path such as "office-7f3k2/".
+DJANGO_ADMIN_URL = os.environ.get('DJANGO_ADMIN_URL', 'admin/' if DEBUG else '')
+
+# Staff sign-in: after this many wrong passwords for one email, that email is locked for a while
+# (accounts.views.AdminLoginView), whatever IP the attempts come from.
+ADMIN_LOGIN_MAX_FAILURES = 5
+ADMIN_LOGIN_LOCK_SECONDS = 15 * 60
 
 
 # Email

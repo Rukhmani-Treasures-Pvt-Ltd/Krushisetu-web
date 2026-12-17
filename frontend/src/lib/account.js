@@ -54,12 +54,12 @@ function findAccount(phone) {
 // Fields that used to be kept only in this browser, before they moved to the server.
 const OLD_FIELDS = ['contacts', 'saved']
 
-// Saves the account copy.
+// Saves the copy of the signed-in account. Only that one is kept: copies of other accounts that
+// were used on this device (a shared phone) are dropped.
 function storeAccount(user) {
-  const accounts = readAccounts()
-  const account = { ...accounts[user.phone], ...user }
+  const account = { ...findAccount(user.phone), ...user }
   for (const field of OLD_FIELDS) delete account[field]
-  localStorage.setItem(ACCOUNTS, JSON.stringify({ ...accounts, [user.phone]: account }))
+  localStorage.setItem(ACCOUNTS, JSON.stringify({ [user.phone]: account }))
   return account
 }
 
@@ -71,9 +71,12 @@ function startSession({ access, refresh, user }) {
   return account
 }
 
+// Signs out on this device and removes the copy of the account (number, name, place), so the
+// next person using the phone cannot read it.
 function endSession() {
   clearTokens()
   localStorage.removeItem(SESSION)
+  localStorage.removeItem(ACCOUNTS)
   notify()
 }
 

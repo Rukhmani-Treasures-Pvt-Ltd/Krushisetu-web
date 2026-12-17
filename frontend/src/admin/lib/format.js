@@ -47,12 +47,6 @@ export function startOfDay(value = Date.now()) {
   return d.getTime()
 }
 
-export const isToday = (value) => value && startOfDay(value) === startOfDay()
-
-export function daysBetween(from, to) {
-  return Math.round((startOfDay(to) - startOfDay(from)) / DAY)
-}
-
 // Change between two counts as "+12.4%" (null when there is nothing to compare with).
 export function change(current, previous) {
   if (!previous) return current ? null : 0

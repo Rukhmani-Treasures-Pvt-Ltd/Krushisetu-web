@@ -59,7 +59,6 @@ const STATUS_ACTIONS = {
   rejected: { verb: 'Reject', done: 'rejected', text: 'Buyers will not see it. The farmer sees your reason and can fix the listing to put it live again.' },
   deleted: { verb: 'Delete', done: 'deleted', text: 'It is removed for the farmer and for buyers. Contacts already made stay.' },
 }
-export const statusAction = (status) => STATUS_ACTIONS[status]
 
 // Changes the status of one or more listings: [{ id, title }].
 export async function changeListingStatus(listings, status) {

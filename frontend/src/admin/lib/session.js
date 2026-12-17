@@ -58,6 +58,7 @@ export async function adminLogIn(email, password) {
   } catch (error) {
     if (error.code === 'invalid_credentials') return 'Incorrect email or password.'
     if (error.code === 'network') return 'Could not reach the server. Check that the backend is running and try again.'
+    if (error.code === 'login_locked') return 'Too many wrong passwords for this email. Try again in 15 minutes.'
     if (error.status === 429) return 'Too many sign-in attempts. Wait a minute and try again.'
     if (error.code === 'invalid') return 'Enter your email and password.'
     return 'Something went wrong on the server. Try again.'

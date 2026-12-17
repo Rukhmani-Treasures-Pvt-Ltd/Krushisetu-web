@@ -351,6 +351,15 @@ Used by the React admin panel (`/admin`). Every endpoint needs a **staff** accou
 
 Run the tests with `python manage.py test adminpanel`.
 
+## Security
+
+- **Who sees what.** Every endpoint needs a signed-in user unless it says otherwise. A record is always looked up together with its owner (`pk=..., owner=request.user`), so changing an id in the URL gives `404`. Farmers, buyers and staff each reach only their own endpoints; Super Admin actions (block, credits, refunds, staff) need a Super Admin. `accounts/tests/test_access_control.py` tries all of this as an attacker would.
+- **Phone numbers** leave the server only through a paid unlock (`buyers.ContactSerializer`). Listings and requirements never contain a phone number or the farmer's village.
+- **Sign-in.** Login codes: 6 digits, 5 minutes, 5 tries per code, 5 codes per number per hour, plus per-IP limits. Staff passwords: 5 wrong passwords lock that email for 15 minutes (`ADMIN_LOGIN_MAX_FAILURES`), whatever the IP. Tokens: 30-minute access, 30-day refresh, rotated and blacklisted; a blocked account is signed out at once.
+- **Rate limits.** Each sensitive endpoint has its own limit (`DEFAULT_THROTTLE_RATES`), and every endpoint has a safety net of 3000 requests/hour per IP and 6000/hour per account.
+- **Live site** (`DJANGO_DEBUG=False`): https only (redirect, secure cookies, HSTS), `X-Frame-Options: DENY`, no-sniff, strict referrer; Django's `/admin/` is off unless `DJANGO_ADMIN_URL` is set. See `.env.example`. Startup checks refuse to start when the API would return login codes (`accounts.E001`) and warn while codes only go to the console (`accounts.W001`) or payments are on the simulator (`payments.W001`).
+- **Tests** use Redis database 15, so `cache.clear()` in tests never empties the running site's cache.
+
 ## Layout
 
 ```

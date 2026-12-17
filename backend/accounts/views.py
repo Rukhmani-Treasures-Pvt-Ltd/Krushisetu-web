@@ -11,6 +11,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import update_last_login
 from django.core import signing
+from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import status
@@ -359,9 +360,22 @@ class AdminLoginView(APIView):
     def post(self, request):
         data = AdminLoginSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        user = authenticate(request, username=data.validated_data['email'], password=data.validated_data['password'])
+        email = data.validated_data['email']
+        # Wrong passwords are counted per email, so guessing one account's password from many
+        # IP addresses is stopped too. While locked, even the right password is refused.
+        failures_key = f'admin-login-failures:{email.strip().lower()}'
+        if (cache.get(failures_key) or 0) >= settings.ADMIN_LOGIN_MAX_FAILURES:
+            minutes = settings.ADMIN_LOGIN_LOCK_SECONDS // 60
+            return error('login_locked', f'Too many wrong passwords. Try again in {minutes} minutes.', status.HTTP_429_TOO_MANY_REQUESTS)
+        user = authenticate(request, username=email, password=data.validated_data['password'])
         if user is None or user.role != User.Role.STAFF:
+            if cache.add(failures_key, 1, settings.ADMIN_LOGIN_LOCK_SECONDS) is False:
+                try:
+                    cache.incr(failures_key)
+                except ValueError:  # it expired just now
+                    cache.set(failures_key, 1, settings.ADMIN_LOGIN_LOCK_SECONDS)
             return error('invalid_credentials', 'Incorrect email or password.', status.HTTP_401_UNAUTHORIZED)
+        cache.delete(failures_key)
         return Response(signed_in(request, user, StaffSerializer))
 
 
