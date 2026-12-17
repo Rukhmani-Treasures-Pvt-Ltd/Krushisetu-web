@@ -252,8 +252,7 @@ if sys.argv[1:2] == ['test']:
 
 # Contact packs buyers buy to unlock farmer numbers: credits and price in rupees.
 CONTACT_PACKS = {
-    # TEMPORARY: ₹1 for testing real Razorpay payments. Set back to 100 before launch.
-    'starter': {'contacts': 1, 'price': 1},
+    'starter': {'contacts': 1, 'price': 100},
     'standard': {'contacts': 20, 'price': 1599, 'popular': True},
     'premium': {'contacts': 30, 'price': 1999},
 }
