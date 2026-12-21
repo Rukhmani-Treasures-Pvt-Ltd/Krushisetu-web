@@ -1,2 +1,5 @@
 # Generated frontend reference report (kept local)
 docs/Krushisetu-Frontend-Reference.pdf
+
+# Settings and secrets of the live site (docker-compose.prod.yml)
+/.env

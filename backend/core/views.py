@@ -1,8 +1,13 @@
+import logging
+
+from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+
+log = logging.getLogger(__name__)
 
 
 def check(probe):
@@ -10,7 +15,9 @@ def check(probe):
         probe()
         return 'ok'
     except Exception as error:  # report any failure as text instead of a 500
-        return f'error: {error}'
+        log.error('Health check failed: %s', error)
+        # Anyone can open this page: on the live site the details (host, user names) stay in the log.
+        return f'error: {error}' if settings.DEBUG else 'error'
 
 
 def ping_database():

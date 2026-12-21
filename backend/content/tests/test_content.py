@@ -90,6 +90,13 @@ class ContentTests(TestCase):
         post.refresh_from_db()
         self.assertEqual(post.views, 2)  # the guest twice = 1, the farmer = 1
 
+    def test_guests_behind_the_web_server_are_counted_separately(self):
+        post = self.post('Drip irrigation', date=day(-1))
+        for visitor in ('203.0.113.5', '203.0.113.6', '203.0.113.5'):
+            self.client.get(reverse('content:article', args=[post.slug]), HTTP_X_FORWARDED_FOR=visitor)
+        post.refresh_from_db()
+        self.assertEqual(post.views, 2)
+
     # ---------- blog: staff ----------
 
     def test_staff_write_posts_with_free_slugs_and_publish_rules(self):

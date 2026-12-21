@@ -351,6 +351,21 @@ ADMIN_LOGIN_MAX_FAILURES = 5
 ADMIN_LOGIN_LOCK_SECONDS = 15 * 60
 
 
+# Logging on the live site: warnings and errors (with their traceback) go to the container log.
+# Without this, Django writes nothing about a "500 server error" once DEBUG is off.
+
+if not DEBUG:
+    LOGGING = {
+        'version': 1,
+        'disable_existing_loggers': False,
+        'formatters': {'line': {'format': '{asctime} {levelname} {name}: {message}', 'style': '{'}},
+        'handlers': {'console': {'class': 'logging.StreamHandler', 'formatter': 'line'}},
+        'root': {'handlers': ['console'], 'level': 'WARNING'},
+        # Replaces Django's own handlers (they print only while DEBUG is on, or send email).
+        'loggers': {'django': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False}},
+    }
+
+
 # Email
 
 MAILERS = {

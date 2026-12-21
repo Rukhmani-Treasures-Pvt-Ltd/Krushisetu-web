@@ -211,20 +211,16 @@ class ImpressionTests(TestCase):
 
     def test_advertised_listings_page_shows_boosted_only_once_per_viewer(self):
         mine = self.boosted_listing()
-        self.login(self.farmer)
-        self.client.get(reverse('listings:list'), {'boostedOnly': True})
-        self.client.get(reverse('listings:sponsored'),{'q':'onion','boostedOnly':True})
-        self.assertEqual(len(self.best()),1)
-        self.assertEqual(self.best()[0]['id'],mine.id)
-        self.assertEqual(self.best()[0]['sponsored'],True)
-        self.assertIsNone(self.best()[0]['sponsored_row'])
-        self.assertFalse()
+        self.login(self.buyer)
+        for _ in range(2):                            # the same buyer opens the row twice: counted once
+            row = self.client.get(reverse('listings:sponsored')).data['results']
+            self.assertEqual([item['id'] for item in row], [mine.id])
+        page = self.best()                            # and Best match shows it once, not counted again
+        self.assertEqual([(item['id'], item['sponsored']) for item in page], [(mine.id, True)])
+        self.assertEqual(self.live(mine.run)['shown'], 1)
 
     def test_sponsored_filter_works_even_without_a_query_string(self):
-        mine = self.boosted_Listing()
-        self.client.get(reverse('listings:sponsored'),{'boostedOnly':True})
-        page = self.best()
-        self.assertEqual(page[0]['id'],mine.id)
-        self.assertEqual(page[0]['sponsored'],True)
-        self.assertIsNone(page[0]['sponsored_row'])
-        self.assertFalse()
+        mine = self.boosted_listing()
+        self.make()                                   # not boosted: left out of the sponsored row
+        row = self.client.get(reverse('listings:sponsored')).data['results']
+        self.assertEqual([(item['id'], item['sponsored']) for item in row], [(mine.id, True)])

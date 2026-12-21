@@ -1,0 +1,4 @@
+# These files run inside Linux containers and must keep Unix line endings.
+*.sh text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf

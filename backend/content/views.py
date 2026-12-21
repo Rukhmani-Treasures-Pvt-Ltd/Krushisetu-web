@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from accounts.throttles import IpScopedThrottle
 from accounts.views import IsStaffMember, error
 from core.photos import PhotoError, process_photo
 
@@ -46,7 +47,8 @@ def viewer(request):
     """Who is reading: the account, or the IP address for guests."""
     if request.user.is_authenticated:
         return f'u{request.user.pk}'
-    return request.META.get('REMOTE_ADDR', '')
+    # Not REMOTE_ADDR: behind the live site's web server that is the same address for everyone.
+    return IpScopedThrottle().get_ident(request)
 
 
 # ---------- public ----------

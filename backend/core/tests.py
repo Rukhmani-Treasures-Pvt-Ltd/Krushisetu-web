@@ -2,6 +2,7 @@ import os
 import shutil
 import tempfile
 from io import BytesIO, StringIO
+from unittest.mock import patch
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -24,6 +25,19 @@ def upload(fmt, size=(1600, 1200), mode='RGB', name='photo', **save):
 
 def opened(result):
     return Image.open(BytesIO(result.read()))
+
+
+class HealthTests(TestCase):
+    def test_working_services_report_ok(self):
+        response = self.client.get('/api/health/')
+        self.assertEqual((response.status_code, response.json()), (200, {'status': 'ok', 'database': 'ok', 'cache': 'ok'}))
+
+    @override_settings(DEBUG=False)
+    def test_the_live_site_hides_why_a_service_failed(self):
+        with patch('core.views.ping_database', side_effect=RuntimeError('host db, user krushisetu')), self.assertLogs('core.views', 'ERROR') as logs:
+            response = self.client.get('/api/health/')
+        self.assertEqual((response.status_code, response.json()['database']), (503, 'error'))
+        self.assertIn('user krushisetu', logs.output[0])  # staff still find it in the log
 
 
 @override_settings(LISTING_PHOTO_MAX_SIDE=1280, LISTING_PHOTO_MAX_BYTES=5 * 1024 * 1024)

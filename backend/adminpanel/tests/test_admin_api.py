@@ -286,9 +286,9 @@ class AdminApiTests(APITestCase):
         self.client.post(self.url('listing-status'), {'ids': [self.listing.pk], 'status': 'inactive'}, format='json')
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, 'inactive')
-        self.assertEqual()
         self.listing_2 = copy(self.listing)
         self.listing_2.id = self.listing.pk+1000
+        self.listing_2.status = 'active'
         self.listing_2.save()
         response = self.client.post(self.url("listing-status"),{'ids': [self.listing_2.pk], 'status': 'inactive'}, format='json')
         self.assertEqual(response.status_code, 200)
@@ -300,20 +300,8 @@ class AdminApiTests(APITestCase):
         self.client.post(self.url('listing-status'), {'ids': [self.listing.pk], 'status': 'inactive'}, format='json')
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, 'inactive')
-        self.assertEqual()
-        self.listing.status = 'active'
-        self.listing.save()
-        self.client.post(self.url(''))
+        response = self.client.post(self.url('listing-status'), {'ids': [self.listing.pk], 'status': 'active'}, format='json')
+        self.assertEqual([item['id'] for item in response.data['updated']], [self.listing.pk])
         self.listing.refresh_from_db()
-        self.assertEqual(self.listing.status,)
-        self.assertEqual(len(Listing).filter)
-        self.listing.status = 'active'
-        self.listing.save()
-        self.assertEqual(self.listing.date_removed,None)
-        self.client.post()
-        self.listing.refresh_from_db()
-        self.assertEqual(self.listing.date_removed,None)
-        self.assertEqual(len(Listing.objects.filter()))
-        self.listing_2.status = 'inactive'
-        self.listing_2.date_removed = None
-        
+        self.assertEqual(self.listing.status, 'active')
+        self.assertEqual(Listing.objects.filter(status='active').count(), 1)

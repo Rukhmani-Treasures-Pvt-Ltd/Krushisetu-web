@@ -360,6 +360,32 @@ Run the tests with `python manage.py test adminpanel`.
 - **Live site** (`DJANGO_DEBUG=False`): https only (redirect, secure cookies, HSTS), `X-Frame-Options: DENY`, no-sniff, strict referrer; Django's `/admin/` is off unless `DJANGO_ADMIN_URL` is set. See `.env.example`. Startup checks refuse to start when the API would return login codes (`accounts.E001`) and warn while codes only go to the console (`accounts.W001`) or payments are on the simulator (`payments.W001`).
 - **Tests** use Redis database 15, so `cache.clear()` in tests never empties the running site's cache.
 
+## Live site
+
+The live site runs in Docker on one server, described in `docker-compose.prod.yml` (in the main folder):
+
+| Container | What it does |
+| --- | --- |
+| `web` | Caddy: HTTPS certificates, the built React app, uploaded photos, and `/api` passed on to `backend`. The only one reachable from the internet |
+| `backend` | Django with gunicorn (3 workers of 4 threads) |
+| `migrate` | runs once per start: `manage.py check`, then `manage.py migrate` |
+| `scheduler` | `flush_boost_counts` every 5 minutes, `flushexpiredtokens` once a day |
+| `db`, `redis` | PostgreSQL 18 and Redis 8, on a network without internet access |
+
+On the server, in the main folder:
+
+```bash
+cp .env.production.example .env && chmod 600 .env   # then fill it in
+docker compose up -d --build --wait
+docker compose run --rm backend python manage.py load_places       # first time only
+docker compose run --rm backend python manage.py createsuperuser   # first time only
+docker compose logs -f backend                                     # errors of the live site
+```
+
+- **Data** is in the Docker volumes `db_data`, `media`, `redis_data` and `caddy_data`. `docker compose down` keeps them; `docker compose down -v` **deletes them all**.
+- **Django's `/admin/`** is not reachable on the live site, whatever `DJANGO_ADMIN_URL` says: `web` passes only `/api` on.
+- **A new outside service in the browser** (a script, a frame, an API) must be added to the `Content-Security-Policy` in `frontend/Caddyfile`, or the browser blocks it.
+
 ## Layout
 
 ```
@@ -379,5 +405,6 @@ backend/
   payments/    Razorpay checkout and the test simulator, refunds (see above)
   media/       uploaded photos (development only, not committed)
   scripts/     setup-wsl-services.sh
+  Dockerfile   image of the live site's API (see Live site)
   .env         local secrets (not committed)
 ```

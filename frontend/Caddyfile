@@ -1,0 +1,81 @@
+# The live site's front door. SITE_DOMAIN, ACME_EMAIL and HSTS_SECONDS come from docker-compose.prod.yml.
+{
+	email {$ACME_EMAIL}
+	admin off
+}
+
+# Container health check only: not published outside the container.
+http://127.0.0.1:2020 {
+	respond 200
+}
+
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+{$SITE_DOMAIN} {
+	# Visitors' login tokens and cookies are hidden from this log by Caddy.
+	log {
+		output stdout
+		format json
+	}
+	encode zstd gzip
+	header -Server
+
+	# 5 photos of 5 MB each, plus the form around them.
+	request_body {
+		max_size 30MB
+	}
+
+	# Django sets its own security headers on these answers.
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# Uploaded photos. The policy stops a file from ever running as a page.
+	handle_path /media/* {
+		root * /srv/media
+		header {
+			Cache-Control "public, max-age=604800"
+			Content-Security-Policy "default-src 'none'; sandbox"
+			X-Content-Type-Options nosniff
+			Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
+		}
+		file_server
+	}
+
+	# The React app.
+	handle {
+		root * /srv/site
+		header {
+			Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy strict-origin-when-cross-origin
+			# allow-popups: the Google sign-in window must be able to answer our page.
+			Cross-Origin-Opener-Policy same-origin-allow-popups
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+			# Only our own files, Google sign-in and the Razorpay checkout may load.
+			Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.razorpay.com; frame-src https://accounts.google.com https://*.razorpay.com; form-action 'self' https://*.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+		}
+
+		# Built files have a hash in their name, so they never change. A missing one is a 404,
+		# not the home page, or the browser would try to run HTML as a script.
+		@built path /assets/*
+		handle @built {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control no-cache
+			try_files {path} /index.html
+			file_server
+		}
+	}
+
+	# Our own short pages for a missing file or a restarting server.
+	handle_errors {
+		header Cache-Control no-store
+		respond "{err.status_code} {err.status_text}"
+	}
+}

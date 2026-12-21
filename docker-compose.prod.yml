@@ -1,0 +1,175 @@
+# The live site on one server (backend/README.md, "Live site"):
+#
+#   visitor -> web (Caddy: HTTPS, website, photos) -> backend (Django) -> db, redis
+#
+# Settings and secrets come from a ".env" file next to this one (copy .env.production.example).
+# Only "web" can be reached from the internet. db and redis are on a network without internet access.
+
+name: krushisetu
+
+x-common: &common
+  restart: unless-stopped
+  init: true
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-django: &django
+  <<: *common
+  image: ${IMAGE_PREFIX:-krushisetu}-backend:${IMAGE_TAG:-latest}
+  env_file: .env
+  # These always win over .env, so a wrong line there cannot open up the live site.
+  environment:
+    DJANGO_DEBUG: "False"
+    OTP_RETURN_CODE: "False"
+    DJANGO_ALLOWED_HOSTS: ${SITE_DOMAIN:?set SITE_DOMAIN in .env}
+    CORS_ALLOWED_ORIGINS: https://${SITE_DOMAIN}
+    CSRF_TRUSTED_ORIGINS: https://${SITE_DOMAIN}
+    DJANGO_NUM_PROXIES: "1"
+    DJANGO_SSL_REDIRECT: "True"
+    DJANGO_HSTS_SECONDS: ${HSTS_SECONDS:-3600}
+    DB_HOST: db
+    DB_PORT: "5432"
+    REDIS_URL: redis://redis:6379/0
+    POSTGRES_ADMIN_PASSWORD: ""     # the app never needs the administrator password
+  read_only: true
+  tmpfs: ["/tmp:size=512m"]
+  cap_drop: [ALL]
+
+services:
+  web:
+    <<: *common
+    image: ${IMAGE_PREFIX:-krushisetu}-web:${IMAGE_TAG:-latest}
+    build: ./frontend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      HSTS_SECONDS: ${HSTS_SECONDS:-3600}
+    volumes:
+      - caddy_data:/data        # the HTTPS certificates
+      - caddy_config:/config
+      - media:/srv/media:ro
+    networks: [front]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 256m
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2020"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+
+  backend:
+    <<: *django
+    build: ./backend
+    volumes: ["media:/app/media"]
+    networks: [front, data]
+    mem_limit: 1536m
+    stop_grace_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      # Also checks the database and Redis (backend/core/views.py).
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request as u
+          u.urlopen(u.Request('http://127.0.0.1:8000/api/health/', headers={'Host': os.environ['DJANGO_ALLOWED_HOSTS']}), timeout=8)
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 3s
+
+  # Runs once per deploy, before the backend starts: checks the settings, then updates the tables.
+  migrate:
+    <<: *django
+    restart: "no"
+    command: ["sh", "-c", "python manage.py check && python manage.py migrate --noinput"]
+    networks: [data]
+    mem_limit: 512m
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Every 5 minutes: boost counts from Redis into the database. Once a day: expired sign-in tokens out.
+  scheduler:
+    <<: *django
+    command:
+      - sh
+      - -c
+      - |
+        n=0
+        while true; do
+          python manage.py flush_boost_counts
+          [ $$((n % 288)) -eq 0 ] && python manage.py flushexpiredtokens
+          n=$$((n + 1))
+          sleep 300
+        done
+    networks: [data]
+    mem_limit: 512m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  db:
+    <<: *common
+    image: postgres:18-trixie
+    command: postgres -c shared_buffers=512MB -c effective_cache_size=1536MB -c work_mem=8MB -c maintenance_work_mem=128MB -c random_page_cost=1.1
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:-krushisetu}
+      DB_USER: ${DB_USER:-krushisetu}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      TZ: Asia/Kolkata
+    volumes:
+      - db_data:/var/lib/postgresql
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    networks: [data]
+    shm_size: 256m
+    mem_limit: 2560m
+    stop_grace_period: 60s
+    healthcheck:
+      # -h: only true once the real server is up, not during the first-time setup.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U $$DB_USER -d $$DB_NAME"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+      start_interval: 2s
+
+  # Holds login codes, limits and boost counts: saved to disk, and never drops keys when full.
+  redis:
+    <<: *common
+    image: redis:8-alpine
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+    volumes: ["redis_data:/data"]
+    networks: [data]
+    mem_limit: 896m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      start_interval: 2s
+      start_period: 20s
+
+networks:
+  front:
+  data:
+    internal: true      # no way in or out to the internet
+
+volumes:
+  caddy_data:
+  caddy_config:
+  media:
+  db_data:
+  redis_data:
