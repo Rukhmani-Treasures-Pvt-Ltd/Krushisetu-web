@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db.models import Avg, Case, Count, F, IntegerField, Min, Q, Sum, Value, When
-from django.db.models.functions import Coalesce, Lower, Trim, TruncDate
+from django.db.models.functions import Coalesce, Collate, Lower, Trim, TruncDate
 from django.utils import timezone
 
 from accounts.models import User
@@ -119,10 +119,11 @@ def top(queryset, field, n=TOP, labels=None):
 
 
 def top_places(queryset, field, n=TOP):
-    """Like top() for typed-in names (districts): "Pune", "pune " and "PUNE" count as one place."""
+    """Like top() for typed-in names (districts): "Pune", "pune " and "PUNE" count as one place.
+    The label is the spelling first in character order ("C": capitals first), the same on every server."""
     rows = (
         queryset.exclude(**{field: ''}).annotate(key=Lower(Trim(field))).values('key')
-        .annotate(n=Count('pk'), label=Min(field)).order_by('-n', 'key')[:n]
+        .annotate(n=Count('pk'), label=Min(Collate(Trim(field), 'C'))).order_by('-n', 'key')[:n]
     )
     return [{'id': r['key'], 'label': r['label'].strip(), 'count': r['n']} for r in rows]
 

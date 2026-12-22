@@ -2,6 +2,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from places.loader import load
+from places.views import unique
 from places.models import District, Taluka, Village
 
 STATES = [
@@ -68,3 +69,9 @@ class PlacesTests(TestCase):
         response = self.client.get('/api/places/districts/?state=Maharashtra', HTTP_AUTHORIZATION='Bearer not-a-token')
         self.assertEqual(response.status_code, 200)  # no sign-in needed, a bad token is ignored
         self.assertIn('max-age=86400', response['Cache-Control'])
+
+    def test_one_spelling_wins_whatever_the_database_order(self):
+        rows = [('ozar', ''), ('Ozar', 'ओझर'), ('OZAR', '')]
+        for order in (rows, rows[::-1]):
+            self.assertEqual(unique(order), [{'name': 'Ozar', 'local': 'ओझर'}])  # the local name wins
+        self.assertEqual(unique([('pune', ''), ('Pune', '')]), [{'name': 'Pune', 'local': ''}])  # then a capital

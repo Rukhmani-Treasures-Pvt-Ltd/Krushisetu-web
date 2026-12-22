@@ -11,7 +11,9 @@ RUN useradd --uid 10001 --no-create-home --home-dir /tmp --shell /usr/sbin/nolog
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# pip itself isn't needed once the packages are in, so it is removed: one program less inside.
+RUN pip install -r requirements.txt \
+ && pip uninstall -y pip
 
 COPY . .
 RUN python -m compileall -q . \

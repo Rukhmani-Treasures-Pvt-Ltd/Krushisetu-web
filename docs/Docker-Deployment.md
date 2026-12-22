@@ -1,6 +1,6 @@
 # KrushiSetu — Docker and Live Site Setup
 
-**Status:** built and tested on the development computer (21 December 2026). Not on a live server yet.
+**Status:** built and tested on the development computer (21 December 2026; Caddy made a limited user on 22 December). Not on a live server yet.
 **Covers:** what every Docker file does, line by line; how the live site starts and answers a visitor; every setting; the small code changes made for the live site; the commands to use on the server.
 **Files:** `frontend/Dockerfile`, `frontend/Caddyfile`, `backend/Dockerfile`, `backend/config/gunicorn.py`, `docker-compose.prod.yml`, `deploy/postgres-init.sh`, `.env.production.example`, two `.dockerignore` files, `.gitattributes`, `.gitignore`. Small changes in `backend/config/settings.py`, `backend/core/views.py`, `backend/content/views.py` and `backend/requirements.txt`.
 
@@ -57,16 +57,16 @@ Only the **web** box can be reached from the internet. The database and Redis ar
 
 | Feature | What it does | Why you need it | Where |
 |---|---|---|---|
-| **HTTPS** | Gets a free certificate and renews it by itself | The padlock. Passwords and payments travel encrypted | `Caddyfile` line 16 |
-| **One domain** | Website and API share one address | Simpler and safer; no cross-site settings needed | `Caddyfile` 31-74 |
-| **Script protection** | The browser loads only your files, Google sign-in and Razorpay | A script from a hacker's site can't run | `Caddyfile` line 59 |
-| **Private database** | The database has no door to the internet | Nobody outside can even try a password | `docker-compose.prod.yml` 167-168 |
-| **Automatic tables** | Updates the tables on each start | No forgotten `migrate` command | `docker-compose.prod.yml` 95-102 |
-| **Scheduler** | Runs small jobs by itself | Boost numbers in reports stay right | `docker-compose.prod.yml` 105-122 |
+| **HTTPS** | Gets a free certificate and renews it by itself | The padlock. Passwords and payments travel encrypted | `Caddyfile` line 30 |
+| **One domain** | Website and API share one address | Simpler and safer; no cross-site settings needed | `Caddyfile` 45-88 |
+| **Script protection** | The browser loads only your files, Google sign-in and Razorpay | A script from a hacker's site can't run | `Caddyfile` line 73 |
+| **Private database** | The database has no door to the internet | Nobody outside can even try a password | `docker-compose.prod.yml` 165-166 |
+| **Automatic tables** | Updates the tables on each start | No forgotten `migrate` command | `docker-compose.prod.yml` 93-100 |
+| **Scheduler** | Runs small jobs by itself | Boost numbers in reports stay right | `docker-compose.prod.yml` 103-120 |
 | **Health checks** | Test the main parts every 10 to 30 seconds | Boxes start in the right order, and problems are visible | `healthcheck` lines |
 | **Automatic restart** | Starts a crashed box again | The site recovers without you | `docker-compose.prod.yml` line 11 |
 | **Memory limits** | Give each box a maximum | One box can't take the whole server down | `mem_limit` lines |
-| **Limited user** | Django doesn't run as administrator | A hacker who gets in can do much less | `backend/Dockerfile` 10 and 21 |
+| **Limited users** | Neither Django nor Caddy runs as administrator | A hacker who gets in can do much less | `backend/Dockerfile` 10 and 23, `frontend/Dockerfile` 14-20 |
 
 ---
 
@@ -98,8 +98,16 @@ In all code below, the numbers on the left are the line numbers in the real file
  8  RUN npm run build
  9
 10  FROM caddy:2-alpine
-11  COPY Caddyfile /etc/caddy/Caddyfile
-12  COPY --from=build /app/dist /srv/site
+11  # Security fixes released since the Caddy image was made; then a limited user for Caddy, who owns
+12  # only its certificate folders (/data, /config).
+13  RUN apk upgrade --no-cache \
+14   && addgroup -S -g 10002 caddy \
+15   && adduser -S -D -H -u 10002 -G caddy caddy \
+16   && mkdir -p /data/caddy /config/caddy \
+17   && chown -R caddy:caddy /data /config
+18  COPY Caddyfile /etc/caddy/Caddyfile
+19  COPY --from=build /app/dist /srv/site
+20  USER caddy
 ```
 
 | Lines | What it does | Why |
@@ -110,9 +118,13 @@ In all code below, the numbers on the left are the line numbers in the real file
 | 6 | `RUN npm ci` installs the exact versions in `package-lock.json`. The two options switch off extra messages | The server gets the same versions as your computer |
 | 7 | Copies the rest of the website code | `.dockerignore` keeps `.env`, `node_modules` and `dist` out |
 | 8 | Builds the site into the folder `dist` | The browser gets small, compact files |
-| 10 | A second `FROM` starts a new, clean stage with Caddy | Node and your source code are left behind. The final image is about 94 MB |
-| 11 | Puts the web server settings where Caddy looks for them | See section 6 |
-| 12 | `--from=build` takes only `dist` from the first stage | Only the finished website goes live |
+| 10 | A second `FROM` starts a new, clean stage with Caddy | Node and your source code are left behind. The final image is under 100 MB |
+| 13 | `apk upgrade` installs the security fixes Alpine released after the Caddy image was made | Fewer known holes than the image as it was published |
+| 14-15 | Creates the user `caddy` (number 10002) with no home folder and no password | Caddy doesn't run as administrator |
+| 16-17 | Creates the two folders where Caddy keeps certificates and gives them to that user | The only places Caddy can write to |
+| 18 | Puts the web server settings where Caddy looks for them | See section 6 |
+| 19 | `--from=build` takes only `dist` from the first stage | Only the finished website goes live |
+| 20 | From here on, Caddy runs as the user `caddy` | See lines 14-15 |
 
 ---
 
@@ -127,133 +139,151 @@ In all code below, the numbers on the left are the line numbers in the real file
  2  {
  3      email {$ACME_EMAIL}
  4      admin off
- 5  }
- 6
- 7  # Container health check only: not published outside the container.
- 8  http://127.0.0.1:2020 {
- 9      respond 200
-10  }
-11
-12  www.{$SITE_DOMAIN} {
-13      redir https://{$SITE_DOMAIN}{uri} permanent
+ 5      # Caddy runs as a limited user, who can't open ports below 1024. Docker passes the visitors'
+ 6      # ports 80 and 443 on to these two (docker-compose.prod.yml).
+ 7      http_port 8080
+ 8      https_port 8443
+ 9      # Caddy's own http -> https redirect would add ":8443"; the block below redirects instead.
+10      auto_https disable_redirects
+11      servers {
+12          protocols h1 h2
+13      }
 14  }
 15
-16  {$SITE_DOMAIN} {
-17      # Visitors' login tokens and cookies are hidden from this log by Caddy.
-18      log {
-19          output stdout
-20          format json
-21      }
-22      encode zstd gzip
-23      header -Server
-24
-25      # 5 photos of 5 MB each, plus the form around them.
-26      request_body {
-27          max_size 30MB
-28      }
+16  # Container health check only: not published outside the container.
+17  http://127.0.0.1:2020 {
+18      respond 200
+19  }
+20
+21  # Plain http: everything goes to https (Let's Encrypt's checks on port 80 still work).
+22  http://{$SITE_DOMAIN}, http://www.{$SITE_DOMAIN} {
+23      redir https://{host}{uri} 308
+24  }
+25
+26  www.{$SITE_DOMAIN} {
+27      redir https://{$SITE_DOMAIN}{uri} permanent
+28  }
+29
+30  {$SITE_DOMAIN} {
+31      # Visitors' login tokens and cookies are hidden from this log by Caddy.
+32      log {
+33          output stdout
+34          format json
+35      }
+36      encode zstd gzip
+37      header -Server
+38
+39      # 5 photos of 5 MB each, plus the form around them.
+40      request_body {
+41          max_size 30MB
+42      }
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 2-5 | Settings for Caddy itself. `email` is for certificate messages; `admin off` closes Caddy's remote control | Nobody can change the web server while it runs |
-| 8-10 | A tiny page on port 2020 that always answers "200 OK". `127.0.0.1` means only the box itself can open it | Docker's health check uses it |
-| 12-14 | Sends `www.yourdomain` to `yourdomain`. `{uri}` keeps the page the visitor asked for | One official address |
-| 16 | `{$SITE_DOMAIN}` is replaced by your domain from `.env`. Caddy then gets the HTTPS certificate and sends http to https by itself | No certificate work for you |
-| 18-21 | Writes each visit to the log as JSON. Caddy hides login tokens and cookies in it | You can see visits and errors, but the log leaks no sign-ins |
-| 22 | Compresses answers with zstd or gzip | Pages load faster on mobile data |
-| 23 | Removes the `Server` header | Doesn't tell visitors which program runs |
-| 26-28 | Refuses anything bigger than 30 MB | 5 photos of 5 MB fit. Giant uploads can't fill the server |
+| 2-4 | Settings for Caddy itself. `email` is for certificate messages; `admin off` closes Caddy's remote control | Nobody can change the web server while it runs |
+| 7-8 | Caddy listens on ports 8080 (http) and 8443 (https) inside its box. Docker passes the visitors' ports 80 and 443 on to them | A limited user may not open ports below 1024 |
+| 10 | Switches off Caddy's own http-to-https redirect | It would send visitors to port 8443; lines 22-24 redirect instead |
+| 11-13 | Uses HTTP/1.1 and HTTP/2 only | The newer HTTP/3 would announce port 8443, which isn't open outside |
+| 17-19 | A tiny page on port 2020 that always answers "200 OK". `127.0.0.1` means only the box itself can open it | Docker's health check uses it |
+| 22-24 | Sends every plain `http://` address to the same address with `https://`. `308` means "moved for good, keep the form data" | Visitors always get the padlock. Let's Encrypt's checks on port 80 still work |
+| 26-28 | Sends `www.yourdomain` to `yourdomain`. `{uri}` keeps the page the visitor asked for | One official address |
+| 30 | `{$SITE_DOMAIN}` is replaced by your domain from `.env`. Caddy then gets the HTTPS certificate by itself | No certificate work for you |
+| 32-35 | Writes each visit to the log as JSON. Caddy hides login tokens and cookies in it | You can see visits and errors, but the log leaks no sign-ins |
+| 36 | Compresses answers with zstd or gzip | Pages load faster on mobile data |
+| 37 | Removes the `Server` header | Doesn't tell visitors which program runs |
+| 40-42 | Refuses anything bigger than 30 MB | 5 photos of 5 MB fit. Giant uploads can't fill the server |
 
 ### API and photos
 
 ```code
-30      # Django sets its own security headers on these answers.
-31      handle /api/* {
-32          reverse_proxy backend:8000
-33      }
-34
-35      # Uploaded photos. The policy stops a file from ever running as a page.
-36      handle_path /media/* {
-37          root * /srv/media
-38          header {
-39              Cache-Control "public, max-age=604800"
-40              Content-Security-Policy "default-src 'none'; sandbox"
-41              X-Content-Type-Options nosniff
-42              Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
-43          }
-44          file_server
-45      }
+44      # Django sets its own security headers on these answers.
+45      handle /api/* {
+46          reverse_proxy backend:8000
+47      }
+48
+49      # Uploaded photos. The policy stops a file from ever running as a page.
+50      handle_path /media/* {
+51          root * /srv/media
+52          header {
+53              Cache-Control "public, max-age=604800"
+54              Content-Security-Policy "default-src 'none'; sandbox"
+55              X-Content-Type-Options nosniff
+56              Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
+57          }
+58          file_server
+59      }
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 31-33 | Every address starting with `/api/` goes to `backend:8000`. `backend` is the name of the Django box | Django answers all data requests. Caddy adds the visitor's real IP address |
-| 36 | `handle_path` handles `/media/...` and cuts `/media` off the front | The files are stored without that word |
-| 37 | The photo folder. It is shared with the backend box, but read-only here | Caddy can show photos, never change them |
-| 38-39 | The browser keeps a photo for 604800 seconds = 7 days | Faster, and less traffic |
-| 40 | "Load nothing, run nothing" | Even a trick file can't act as a web page |
-| 41 | The browser must not guess the file type | Stops a fake image from being treated as code |
-| 42 | Use only HTTPS for this site | See line 51 below |
-| 44 | Sends the file | A missing photo gives 404 |
+| 45-47 | Every address starting with `/api/` goes to `backend:8000`. `backend` is the name of the Django box | Django answers all data requests. Caddy adds the visitor's real IP address |
+| 50 | `handle_path` handles `/media/...` and cuts `/media` off the front | The files are stored without that word |
+| 51 | The photo folder. It is shared with the backend box, but read-only here | Caddy can show photos, never change them |
+| 52-53 | The browser keeps a photo for 604800 seconds = 7 days | Faster, and less traffic |
+| 54 | "Load nothing, run nothing" | Even a trick file can't act as a web page |
+| 55 | The browser must not guess the file type | Stops a fake image from being treated as code |
+| 56 | Use only HTTPS for this site | See line 65 below |
+| 58 | Sends the file | A missing photo gives 404 |
 
 ### The React website
 
 ```code
-47      # The React app.
-48      handle {
-49          root * /srv/site
-50          header {
-51              Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
-52              X-Content-Type-Options nosniff
-53              X-Frame-Options DENY
-54              Referrer-Policy strict-origin-when-cross-origin
-55              # allow-popups: the Google sign-in window must be able to answer our page.
-56              Cross-Origin-Opener-Policy same-origin-allow-popups
-57              Permissions-Policy "camera=(), microphone=(), geolocation=()"
-58              # Only our own files, Google sign-in and the Razorpay checkout may load.
-59              Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.razorpay.com; frame-src https://accounts.google.com https://*.razorpay.com; form-action 'self' https://*.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
-60          }
-61
-62          # Built files have a hash in their name, so they never change. A missing one is a 404,
-63          # not the home page, or the browser would try to run HTML as a script.
-64          @built path /assets/*
-65          handle @built {
-66              header Cache-Control "public, max-age=31536000, immutable"
-67              file_server
-68          }
-69          handle {
-70              header Cache-Control no-cache
-71              try_files {path} /index.html
-72              file_server
-73          }
-74      }
+61      # The React app.
+62      handle {
+63          root * /srv/site
+64          header {
+65              Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
+66              X-Content-Type-Options nosniff
+67              X-Frame-Options DENY
+68              Referrer-Policy strict-origin-when-cross-origin
+69              # allow-popups: the Google sign-in window must be able to answer our page.
+70              Cross-Origin-Opener-Policy same-origin-allow-popups
+71              Permissions-Policy "camera=(), microphone=(), geolocation=()"
+72              # Only our own files, Google sign-in and the Razorpay checkout may load.
+73              Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.razorpay.com; frame-src https://accounts.google.com https://*.razorpay.com; form-action 'self' https://*.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+74          }
 75
-76      # Our own short pages for a missing file or a restarting server.
-77      handle_errors {
-78          header Cache-Control no-store
-79          respond "{err.status_code} {err.status_text}"
-80      }
-81  }
+76          # Built files have a hash in their name, so they never change. A missing one is a 404,
+77          # not the home page, or the browser would try to run HTML as a script.
+78          @built path /assets/*
+79          handle @built {
+80              header Cache-Control "public, max-age=31536000, immutable"
+81              file_server
+82          }
+83          handle {
+84              header Cache-Control no-cache
+85              try_files {path} /index.html
+86              file_server
+87          }
+88      }
+89
+90      # Our own short pages for a missing file or a restarting server.
+91      handle_errors {
+92          header Cache-Control no-store
+93          respond "{err.status_code} {err.status_text}"
+94      }
+95  }
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 48-49 | `handle` without an address means "everything else". The files are in `/srv/site` | These are the files built in section 5 |
-| 50-51 | **HSTS:** the browser refuses plain http for this many seconds | Nobody can move a visitor to an unsafe connection |
-| 52 | No guessing of file types | Same as line 41 |
-| 53 | No other site may show yours in a frame | Stops hidden-button tricks (clickjacking) |
-| 54 | Other sites see only your domain, not the full page address | Protects your visitors' privacy |
-| 56 | Keeps other windows separate, but lets a pop-up we opened answer | The Google sign-in window needs this |
-| 57 | Camera, microphone and location are switched off | The site doesn't use them, so nothing else may |
-| 59 | **Content-Security-Policy:** the full list of places the page may load from | A strong protection against foreign scripts. See the next table |
-| 64 | `@built` is a name for addresses under `/assets/` | Used in line 65 |
-| 65-68 | Built files are kept for 31536000 seconds = 1 year | Their names change when their content changes, so an old copy is never wrong. A missing one gives 404 |
-| 69-70 | All other pages: the browser asks for a new version each time | After an update, visitors get the new site at once |
-| 71 | `try_files`: send the file if it exists, otherwise `index.html` | `/explore` is not a real file. React opens the right page |
-| 72 | Sends the file | The page appears |
-| 77-80 | A short text for errors, such as "404 Not Found". It is never stored | Visitors see a clean message while the server restarts |
+| 62-63 | `handle` without an address means "everything else". The files are in `/srv/site` | These are the files built in section 5 |
+| 64-65 | **HSTS:** the browser refuses plain http for this many seconds | Nobody can move a visitor to an unsafe connection |
+| 66 | No guessing of file types | Same as line 55 |
+| 67 | No other site may show yours in a frame | Stops hidden-button tricks (clickjacking) |
+| 68 | Other sites see only your domain, not the full page address | Protects your visitors' privacy |
+| 70 | Keeps other windows separate, but lets a pop-up we opened answer | The Google sign-in window needs this |
+| 71 | Camera, microphone and location are switched off | The site doesn't use them, so nothing else may |
+| 73 | **Content-Security-Policy:** the full list of places the page may load from | A strong protection against foreign scripts. See the next table |
+| 78 | `@built` is a name for addresses under `/assets/` | Used in line 79 |
+| 79-82 | Built files are kept for 31536000 seconds = 1 year | Their names change when their content changes, so an old copy is never wrong. A missing one gives 404 |
+| 83-84 | All other pages: the browser asks for a new version each time | After an update, visitors get the new site at once |
+| 85 | `try_files`: send the file if it exists, otherwise `index.html` | `/explore` is not a real file. React opens the right page |
+| 86 | Sends the file | The page appears |
+| 91-94 | A short text for errors, such as "404 Not Found". It is never stored | Visitors see a clean message while the server restarts |
 
-**Line 59, part by part:**
+**Line 73, part by part:**
 
 | Part | Allows |
 |---|---|
@@ -267,9 +297,9 @@ In all code below, the numbers on the left are the line numbers in the real file
 | `form-action` | Forms may be sent only to your site and Razorpay |
 | `object-src 'none'` | No old plug-ins |
 | `base-uri 'self'` | Nobody can redirect the page's own links |
-| `frame-ancestors 'none'` | Same as line 53, for newer browsers |
+| `frame-ancestors 'none'` | Same as line 67, for newer browsers |
 
-> If you add a new outside service later (for example Google Analytics or a map), add its address to line 59. Otherwise the browser blocks it.
+> If you add a new outside service later (for example Google Analytics or a map), add its address to line 73. Otherwise the browser blocks it.
 
 ---
 
@@ -291,16 +321,18 @@ In all code below, the numbers on the left are the line numbers in the real file
 11
 12  WORKDIR /app
 13  COPY requirements.txt .
-14  RUN pip install -r requirements.txt
-15
-16  COPY . .
-17  RUN python -m compileall -q . \
-18   && mkdir media \
-19   && chown app:app media
-20
-21  USER app
-22  EXPOSE 8000
-23  CMD ["gunicorn", "--config", "config/gunicorn.py", "config.wsgi:application"]
+14  # pip itself isn't needed once the packages are in, so it is removed: one program less inside.
+15  RUN pip install -r requirements.txt \
+16   && pip uninstall -y pip
+17
+18  COPY . .
+19  RUN python -m compileall -q . \
+20   && mkdir media \
+21   && chown app:app media
+22
+23  USER app
+24  EXPOSE 8000
+25  CMD ["gunicorn", "--config", "config/gunicorn.py", "config.wsgi:application"]
 ```
 
 | Lines | What it does | Why |
@@ -311,13 +343,14 @@ In all code below, the numbers on the left are the line numbers in the real file
 | 6-7 | pip keeps no downloads and doesn't look for its own updates | Smaller image, fewer messages |
 | 10 | Creates the user `app` (number 10001) with no home folder and no login | Django doesn't run as administrator |
 | 12 | Works in the folder `/app` | One clear place |
-| 13-14 | Copies the package list first, then installs the packages | Docker reuses this until the list changes, so builds are fast |
-| 16 | Copies the backend code | `.dockerignore` keeps `.env` and uploads out |
-| 17 | Prepares the Python files in advance | Faster start |
-| 18-19 | Creates `media` and gives it to the user `app` | The only project folder the program can write to |
-| 21 | From here on, everything runs as `app` | See line 10 |
-| 22 | Notes that the program uses port 8000. It does **not** open the port to the internet | Information for people and tools |
-| 23 | The command that starts the box: gunicorn, with its settings file and your Django project | `runserver` is not made for a live site |
+| 13, 15 | Copies the package list first, then installs the packages | Docker reuses this until the list changes, so builds are fast |
+| 16 | Removes pip itself after the install | Not needed to run the site: one program less that could have holes |
+| 18 | Copies the backend code | `.dockerignore` keeps `.env` and uploads out |
+| 19 | Prepares the Python files in advance | Faster start |
+| 20-21 | Creates `media` and gives it to the user `app` | The only project folder the program can write to |
+| 23 | From here on, everything runs as `app` | See line 10 |
+| 24 | Notes that the program uses port 8000. It does **not** open the port to the internet | Information for people and tools |
+| 25 | The command that starts the box: gunicorn, with its settings file and your Django project | `runserver` is not made for a live site |
 
 ### What stays out: `.dockerignore`
 
@@ -451,7 +484,7 @@ In all code below, the numbers on the left are the line numbers in the real file
 | 26 | Django answers only for your domain. `:?` stops with a clear message if it is empty | Blocks requests with a fake domain |
 | 27-28 | Only pages from your own site may call the API from a browser | Other sites can't use it through your visitors |
 | 29 | Exactly 1 proxy (Caddy) stands in front | Django trusts the IP from Caddy, not one a visitor invents |
-| 30-31 | https only, and for how long the browser remembers it | Same idea as `Caddyfile` line 51 |
+| 30-31 | https only, and for how long the browser remembers it | Same idea as `Caddyfile` line 65 |
 | 32-34 | The addresses of the database and Redis. `db` and `redis` are the names of their boxes | Boxes find each other by name |
 | 35 | Hides the database administrator password from Django | The app never needs it |
 | 36 | The whole box is read-only | A hacker can't change your code |
@@ -465,240 +498,238 @@ In all code below, the numbers on the left are the line numbers in the real file
 42      <<: *common
 43      image: ${IMAGE_PREFIX:-krushisetu}-web:${IMAGE_TAG:-latest}
 44      build: ./frontend
-45      ports:
-46        - "80:80"
-47        - "443:443"
-48        - "443:443/udp"
-49      environment:
-50        SITE_DOMAIN: ${SITE_DOMAIN}
-51        ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
-52        HSTS_SECONDS: ${HSTS_SECONDS:-3600}
-53      volumes:
-54        - caddy_data:/data        # the HTTPS certificates
-55        - caddy_config:/config
-56        - media:/srv/media:ro
-57      networks: [front]
-58      read_only: true
-59      cap_drop: [ALL]
-60      cap_add: [NET_BIND_SERVICE]
-61      mem_limit: 256m
-62      depends_on:
-63        backend: { condition: service_healthy }
-64      healthcheck:
-65        test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2020"]
-66        interval: 30s
-67        timeout: 5s
-68        start_period: 10s
+45      ports:                      # visitors' port -> Caddy's port inside (frontend/Caddyfile)
+46        - "80:8080"
+47        - "443:8443"
+48      environment:
+49        SITE_DOMAIN: ${SITE_DOMAIN}
+50        ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+51        HSTS_SECONDS: ${HSTS_SECONDS:-3600}
+52      volumes:
+53        - caddy_data:/data        # the HTTPS certificates
+54        - caddy_config:/config
+55        - media:/srv/media:ro
+56      networks: [front]
+57      read_only: true
+58      cap_drop: [ALL]
+59      mem_limit: 256m
+60      depends_on:
+61        backend: { condition: service_healthy }
+62      healthcheck:
+63        test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2020"]
+64        interval: 30s
+65        timeout: 5s
+66        start_period: 10s
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
 | 41-42 | The box is called `web` and uses the shared rules | See lines 10-16 |
 | 43-44 | The image name, built from `frontend/Dockerfile` | See section 5 |
-| 45-48 | Opens port 80 (http), 443 (https) and 443/udp (the newer HTTP/3) | **The only open ports in the whole file** |
-| 49-52 | Gives the Caddyfile its three values | It never gets your Razorpay or database passwords |
-| 53-55 | Certificates and Caddy's own data are kept in volumes | No new certificate at each restart; there is a limit on how many you may request |
-| 56 | The photos; `:ro` means read-only | Caddy only shows them |
-| 57 | Only on the `front` network | It can't reach the database |
-| 58-60 | Read-only, no special rights except one: using ports below 1024 | Ports 80 and 443 need that one right |
-| 61 | At most 256 MB of memory | It used about 21 MB in the test |
-| 62-63 | Starts when the backend is healthy | No visitor sees a half-started site |
-| 64-68 | Opens the test page every 30 seconds and waits 5 seconds at most. Failures in the first 10 seconds don't count | Docker knows whether Caddy works |
+| 45-47 | Opens port 80 (http) and 443 (https) to visitors and passes them on to Caddy's ports 8080 and 8443 inside | **The only open ports in the whole file** |
+| 48-51 | Gives the Caddyfile its three values | It never gets your Razorpay or database passwords |
+| 52-54 | Certificates and Caddy's own data are kept in volumes | No new certificate at each restart; there is a limit on how many you may request |
+| 55 | The photos; `:ro` means read-only | Caddy only shows them |
+| 56 | Only on the `front` network | It can't reach the database |
+| 57-58 | Read-only, and no special system rights at all | Caddy's ports 8080 and 8443 need none |
+| 59 | At most 256 MB of memory | It used about 21 MB in the test |
+| 60-61 | Starts when the backend is healthy | No visitor sees a half-started site |
+| 62-66 | Opens the test page every 30 seconds and waits 5 seconds at most. Failures in the first 10 seconds don't count | Docker knows whether Caddy works |
 
 ### backend: Django
 
 ```code
-70    backend:
-71      <<: *django
-72      build: ./backend
-73      volumes: ["media:/app/media"]
-74      networks: [front, data]
-75      mem_limit: 1536m
-76      stop_grace_period: 30s
-77      depends_on:
-78        migrate: { condition: service_completed_successfully }
-79        redis: { condition: service_healthy }
-80      healthcheck:
-81        # Also checks the database and Redis (backend/core/views.py).
-82        test:
-83          - CMD
-84          - python
-85          - -c
-86          - |
-87            import os, urllib.request as u
-88            u.urlopen(u.Request('http://127.0.0.1:8000/api/health/', headers={'Host': os.environ['DJANGO_ALLOWED_HOSTS']}), timeout=8)
-89        interval: 30s
-90        timeout: 10s
-91        start_period: 60s
-92        start_interval: 3s
+68    backend:
+69      <<: *django
+70      build: ./backend
+71      volumes: ["media:/app/media"]
+72      networks: [front, data]
+73      mem_limit: 1536m
+74      stop_grace_period: 30s
+75      depends_on:
+76        migrate: { condition: service_completed_successfully }
+77        redis: { condition: service_healthy }
+78      healthcheck:
+79        # Also checks the database and Redis (backend/core/views.py).
+80        test:
+81          - CMD
+82          - python
+83          - -c
+84          - |
+85            import os, urllib.request as u
+86            u.urlopen(u.Request('http://127.0.0.1:8000/api/health/', headers={'Host': os.environ['DJANGO_ALLOWED_HOSTS']}), timeout=8)
+87        interval: 30s
+88        timeout: 10s
+89        start_period: 60s
+90        start_interval: 3s
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 70-72 | Uses the Django block; built from `backend/Dockerfile` | See section 7 |
-| 73 | Uploaded photos go to the `media` volume | They stay when you update the site |
-| 74 | On both networks | It talks to Caddy, Google and Razorpay (`front`), and to the database and Redis (`data`) |
-| 75 | At most 1.5 GB of memory | It used about 194 MB in the test |
-| 76 | Gets 30 seconds to stop | Longer than the 25 seconds in `gunicorn.py`, so requests can finish |
-| 77-79 | Starts after migrate succeeded and Redis is healthy | It needs both |
-| 80-88 | A small Python program opens `/api/health/`. It sends your domain as the host, because Django refuses other names | This tests Django, the database and Redis in one go |
-| 89-90 | Every 30 seconds, at most 10 seconds each | A steady check without much work |
-| 91-92 | In the first 60 seconds it asks every 3 seconds | The site opens sooner |
+| 68-70 | Uses the Django block; built from `backend/Dockerfile` | See section 7 |
+| 71 | Uploaded photos go to the `media` volume | They stay when you update the site |
+| 72 | On both networks | It talks to Caddy, Google and Razorpay (`front`), and to the database and Redis (`data`) |
+| 73 | At most 1.5 GB of memory | It used about 194 MB in the test |
+| 74 | Gets 30 seconds to stop | Longer than the 25 seconds in `gunicorn.py`, so requests can finish |
+| 75-77 | Starts after migrate succeeded and Redis is healthy | It needs both |
+| 78-86 | A small Python program opens `/api/health/`. It sends your domain as the host, because Django refuses other names | This tests Django, the database and Redis in one go |
+| 87-88 | Every 30 seconds, at most 10 seconds each | A steady check without much work |
+| 89-90 | In the first 60 seconds it asks every 3 seconds | The site opens sooner |
 
 ### migrate: prepares the database
 
 ```code
- 94    # Runs once per deploy, before the backend starts: checks the settings, then updates the tables.
- 95    migrate:
- 96      <<: *django
- 97      restart: "no"
- 98      command: ["sh", "-c", "python manage.py check && python manage.py migrate --noinput"]
- 99      networks: [data]
-100      mem_limit: 512m
-101      depends_on:
-102        db: { condition: service_healthy }
+ 92    # Runs once per deploy, before the backend starts: checks the settings, then updates the tables.
+ 93    migrate:
+ 94      <<: *django
+ 95      restart: "no"
+ 96      command: ["sh", "-c", "python manage.py check && python manage.py migrate --noinput"]
+ 97      networks: [data]
+ 98      mem_limit: 512m
+ 99      depends_on:
+100        db: { condition: service_healthy }
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 95-96 | Uses the same Django image | No extra image needed |
-| 97 | Doesn't restart | It should run once and finish |
-| 98 | First checks the settings, then updates the tables. `&&` means "only if the first one worked". `--noinput` asks no questions | An unsafe setting stops the start before anything is changed |
-| 99-100 | Private network only, at most 512 MB | It doesn't need the internet |
-| 101-102 | Waits until the database is healthy | It can't work without it |
+| 93-94 | Uses the same Django image | No extra image needed |
+| 95 | Doesn't restart | It should run once and finish |
+| 96 | First checks the settings, then updates the tables. `&&` means "only if the first one worked". `--noinput` asks no questions | An unsafe setting stops the start before anything is changed |
+| 97-98 | Private network only, at most 512 MB | It doesn't need the internet |
+| 99-100 | Waits until the database is healthy | It can't work without it |
 
 ### scheduler: small jobs
 
 ```code
-104    # Every 5 minutes: boost counts from Redis into the database. Once a day: expired sign-in tokens out.
-105    scheduler:
-106      <<: *django
-107      command:
-108        - sh
-109        - -c
-110        - |
-111          n=0
-112          while true; do
-113            python manage.py flush_boost_counts
-114            [ $$((n % 288)) -eq 0 ] && python manage.py flushexpiredtokens
-115            n=$$((n + 1))
-116            sleep 300
-117          done
-118      networks: [data]
-119      mem_limit: 512m
-120      depends_on:
-121        migrate: { condition: service_completed_successfully }
-122        redis: { condition: service_healthy }
+102    # Every 5 minutes: boost counts from Redis into the database. Once a day: expired sign-in tokens out.
+103    scheduler:
+104      <<: *django
+105      command:
+106        - sh
+107        - -c
+108        - |
+109          n=0
+110          while true; do
+111            python manage.py flush_boost_counts
+112            [ $$((n % 288)) -eq 0 ] && python manage.py flushexpiredtokens
+113            n=$$((n + 1))
+114            sleep 300
+115          done
+116      networks: [data]
+117      mem_limit: 512m
+118      depends_on:
+119        migrate: { condition: service_completed_successfully }
+120        redis: { condition: service_healthy }
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 105-106 | Uses the same Django image | No extra image needed |
-| 107-110 | Runs the small script below with the Linux shell `sh` | No separate timer program is needed |
-| 111 | Starts counting at 0 | Used in line 114 |
-| 112 | Repeats forever | The jobs never end |
-| 113 | Moves the "how often was this boost shown" counts from Redis to the database | Reports keep these numbers for good |
-| 114 | Every 288th round, deletes expired sign-in tokens. 288 x 5 minutes = 24 hours. It also runs on the first round | The token table doesn't grow forever |
-| 115 | Adds 1 to the count. `$$` is how Compose writes a normal `$` | Used in line 114 |
-| 116 | Waits 300 seconds = 5 minutes | Keeps the work light |
-| 117 | End of the loop; goes back to line 112 | The next round begins |
-| 118-119 | Private network only, at most 512 MB | These jobs don't need the internet |
-| 120-122 | Starts after migrate succeeded and Redis is healthy | It needs both |
+| 103-104 | Uses the same Django image | No extra image needed |
+| 105-108 | Runs the small script below with the Linux shell `sh` | No separate timer program is needed |
+| 109 | Starts counting at 0 | Used in line 112 |
+| 110 | Repeats forever | The jobs never end |
+| 111 | Moves the "how often was this boost shown" counts from Redis to the database | Reports keep these numbers for good |
+| 112 | Every 288th round, deletes expired sign-in tokens. 288 x 5 minutes = 24 hours. It also runs on the first round | The token table doesn't grow forever |
+| 113 | Adds 1 to the count. `$$` is how Compose writes a normal `$` | Used in line 112 |
+| 114 | Waits 300 seconds = 5 minutes | Keeps the work light |
+| 115 | End of the loop; goes back to line 110 | The next round begins |
+| 116-117 | Private network only, at most 512 MB | These jobs don't need the internet |
+| 118-120 | Starts after migrate succeeded and Redis is healthy | It needs both |
 
 ### db: PostgreSQL
 
 ```code
-124    db:
-125      <<: *common
-126      image: postgres:18-trixie
-127      command: postgres -c shared_buffers=512MB -c effective_cache_size=1536MB -c work_mem=8MB -c maintenance_work_mem=128MB -c random_page_cost=1.1
-128      environment:
-129        POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
-130        DB_NAME: ${DB_NAME:-krushisetu}
-131        DB_USER: ${DB_USER:-krushisetu}
-132        DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
-133        TZ: Asia/Kolkata
-134      volumes:
-135        - db_data:/var/lib/postgresql
-136        - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
-137      networks: [data]
-138      shm_size: 256m
-139      mem_limit: 2560m
-140      stop_grace_period: 60s
-141      healthcheck:
-142        # -h: only true once the real server is up, not during the first-time setup.
-143        test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U $$DB_USER -d $$DB_NAME"]
-144        interval: 10s
-145        timeout: 5s
-146        retries: 10
-147        start_period: 60s
-148        start_interval: 2s
+122    db:
+123      <<: *common
+124      image: postgres:18-trixie
+125      command: postgres -c shared_buffers=512MB -c effective_cache_size=1536MB -c work_mem=8MB -c maintenance_work_mem=128MB -c random_page_cost=1.1
+126      environment:
+127        POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+128        DB_NAME: ${DB_NAME:-krushisetu}
+129        DB_USER: ${DB_USER:-krushisetu}
+130        DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+131        TZ: Asia/Kolkata
+132      volumes:
+133        - db_data:/var/lib/postgresql
+134        - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+135      networks: [data]
+136      shm_size: 256m
+137      mem_limit: 2560m
+138      stop_grace_period: 60s
+139      healthcheck:
+140        # -h: only true once the real server is up, not during the first-time setup.
+141        test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U $$DB_USER -d $$DB_NAME"]
+142        interval: 10s
+143        timeout: 5s
+144        retries: 10
+145        start_period: 60s
+146        start_interval: 2s
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 124-126 | The official PostgreSQL 18 image, on Debian Linux | Same main version as on your computer |
-| 127 | Memory settings. `shared_buffers`: 512 MB for often-used data. `effective_cache_size`: how much memory PostgreSQL may count on in total. `work_mem`: 8 MB for each sort. `maintenance_work_mem`: 128 MB for upkeep. `random_page_cost`: tells it that the disk is fast (SSD) | Chosen for an 8 GB server |
-| 128-129 | The administrator password. The start stops if it is empty | Nobody runs a database without a password |
-| 130-132 | Name, user and password for the site's own database | Used by the script in section 10 |
-| 133 | Indian time in the database box | Easier to read |
-| 134-135 | The data lives in the volume `db_data` | **This is your most important data** |
-| 136 | Puts our script where PostgreSQL runs it on its very first start | See section 10 |
-| 137 | Private network only | Not reachable from the internet |
-| 138 | 256 MB of shared working memory | Docker's normal 64 MB can be too little for big queries |
-| 139 | At most 2.5 GB of memory | Leaves room for the other boxes |
-| 140 | Gets 60 seconds to stop | Everything is saved safely |
-| 141-148 | Asks "do you accept connections?" every 10 seconds, and every 2 seconds while starting. It is unhealthy after 10 failures in a row | `-h 127.0.0.1` is answered only by the real server, not during the first setup |
+| 122-124 | The official PostgreSQL 18 image, on Debian Linux | Same main version as on your computer |
+| 125 | Memory settings. `shared_buffers`: 512 MB for often-used data. `effective_cache_size`: how much memory PostgreSQL may count on in total. `work_mem`: 8 MB for each sort. `maintenance_work_mem`: 128 MB for upkeep. `random_page_cost`: tells it that the disk is fast (SSD) | Chosen for an 8 GB server |
+| 126-127 | The administrator password. The start stops if it is empty | Nobody runs a database without a password |
+| 128-130 | Name, user and password for the site's own database | Used by the script in section 10 |
+| 131 | Indian time in the database box | Easier to read |
+| 132-133 | The data lives in the volume `db_data` | **This is your most important data** |
+| 134 | Puts our script where PostgreSQL runs it on its very first start | See section 10 |
+| 135 | Private network only | Not reachable from the internet |
+| 136 | 256 MB of shared working memory | Docker's normal 64 MB can be too little for big queries |
+| 137 | At most 2.5 GB of memory | Leaves room for the other boxes |
+| 138 | Gets 60 seconds to stop | Everything is saved safely |
+| 139-146 | Asks "do you accept connections?" every 10 seconds, and every 2 seconds while starting. It is unhealthy after 10 failures in a row | `-h 127.0.0.1` is answered only by the real server, not during the first setup |
 
 ### redis: short-lived data
 
 ```code
-150    # Holds login codes, limits and boost counts: saved to disk, and never drops keys when full.
-151    redis:
-152      <<: *common
-153      image: redis:8-alpine
-154      command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
-155      volumes: ["redis_data:/data"]
-156      networks: [data]
-157      mem_limit: 896m
-158      healthcheck:
-159        test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
-160        interval: 10s
-161        timeout: 5s
-162        start_interval: 2s
-163        start_period: 20s
+148    # Holds login codes, limits and boost counts: saved to disk, and never drops keys when full.
+149    redis:
+150      <<: *common
+151      image: redis:8-alpine
+152      command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+153      volumes: ["redis_data:/data"]
+154      networks: [data]
+155      mem_limit: 896m
+156      healthcheck:
+157        test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+158        interval: 10s
+159        timeout: 5s
+160        start_interval: 2s
+161        start_period: 20s
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 151-153 | The official Redis 8 image | Same main version as on your computer |
-| 154 | `--appendonly yes` saves changes to disk. `--maxmemory 512mb` is the limit. `noeviction` means: when full, refuse new data instead of silently deleting old data | A login code or a boost count must never just disappear |
-| 155 | The data lives in the volume `redis_data` | Survives a restart |
-| 156 | Private network only | Not reachable from the internet |
-| 157 | At most 896 MB | More than 512 MB, because saving needs extra room for a moment |
-| 158-163 | Sends `ping` every 10 seconds and expects the answer `PONG` | Docker knows whether Redis works |
+| 149-151 | The official Redis 8 image | Same main version as on your computer |
+| 152 | `--appendonly yes` saves changes to disk. `--maxmemory 512mb` is the limit. `noeviction` means: when full, refuse new data instead of silently deleting old data | A login code or a boost count must never just disappear |
+| 153 | The data lives in the volume `redis_data` | Survives a restart |
+| 154 | Private network only | Not reachable from the internet |
+| 155 | At most 896 MB | More than 512 MB, because saving needs extra room for a moment |
+| 156-161 | Sends `ping` every 10 seconds and expects the answer `PONG` | Docker knows whether Redis works |
 
 ### Networks and volumes
 
 ```code
-165  networks:
-166    front:
-167    data:
-168      internal: true      # no way in or out to the internet
-169
-170  volumes:
-171    caddy_data:
-172    caddy_config:
-173    media:
-174    db_data:
-175    redis_data:
+163  networks:
+164    front:
+165    data:
+166      internal: true      # no way in or out to the internet
+167
+168  volumes:
+169    caddy_data:
+170    caddy_config:
+171    media:
+172    db_data:
+173    redis_data:
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 165-166 | `front`: connects web and backend, with internet | Visitors, Google and Razorpay |
-| 167-168 | `data`: connects backend, migrate, scheduler, db and redis. `internal: true` cuts it off from the internet | The database is hidden |
-| 170-175 | The five volumes: certificates, Caddy's own data, photos, database, Redis | They stay when boxes are replaced |
+| 163-164 | `front`: connects web and backend, with internet | Visitors, Google and Razorpay |
+| 165-166 | `data`: connects backend, migrate, scheduler, db and redis. `internal: true` cuts it off from the internet | The database is hidden |
+| 168-173 | The five volumes: certificates, Caddy's own data, photos, database, Redis | They stay when boxes are replaced |
 
 > `docker compose down` stops the site and **keeps** the volumes. `docker compose down -v` **deletes all your data**. Never add `-v` on the live server.
 
@@ -960,6 +991,6 @@ Run these in the main project folder on the server.
 | The browser warns about the certificate | The domain doesn't point to the server yet, or port 80 or 443 is closed | Check the DNS records and the firewall, then `docker compose logs web` |
 | "502 Bad Gateway" | Django is restarting or has stopped | `docker compose ps`, then `docker compose logs backend` |
 | "Server Error (500)" | An error in Django | The details are in `docker compose logs backend` |
-| A new script or map doesn't load | The Content-Security-Policy blocks it | Add its address to `frontend/Caddyfile`, line 59 |
+| A new script or map doesn't load | The Content-Security-Policy blocks it | Add its address to `frontend/Caddyfile`, line 73 |
 | Database password error after changing `.env` | The password in the database didn't change with it | Put the old one back, or change it in PostgreSQL too |
 | A changed setting has no effect | The boxes still run with the old one | Run `docker compose up -d` again |

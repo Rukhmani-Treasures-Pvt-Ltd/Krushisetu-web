@@ -1,0 +1,22 @@
+# Dependabot opens a pull request when a package, base image or GitHub action has a new version.
+# Small updates come grouped in one pull request per week; the CI checks run on each one.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: { interval: weekly, day: monday, timezone: Asia/Kolkata }
+    groups: { python-small: { update-types: [minor, patch] } }
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday, timezone: Asia/Kolkata }
+    groups: { npm-small: { update-types: [minor, patch] } }
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule: { interval: weekly, day: monday, timezone: Asia/Kolkata }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly, day: monday, timezone: Asia/Kolkata }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ["*"] } }

@@ -9,13 +9,16 @@ CACHE_SECONDS = 24 * 60 * 60
 
 
 def unique(rows):
-    """[{name, local}] without repeated names (two villages of a taluka can share a name)."""
-    seen, result = set(), []
+    """[{name, local}] without repeated names (two villages of a taluka can share a name).
+
+    Of the same name written twice ("Ozar", "ozar"), the one with a local name wins, then the one with
+    a capital letter. Chosen here, not by the database's order, which differs between servers."""
+    best = {}
     for name, local in rows:
-        if name.lower() not in seen:
-            seen.add(name.lower())
-            result.append({'name': name, 'local': local})
-    return result
+        rank = (not local, name.islower(), name)
+        if name.lower() not in best or rank < best[name.lower()][0]:
+            best[name.lower()] = (rank, {'name': name, 'local': local})
+    return [row for _, row in best.values()]
 
 
 class PlaceListView(APIView):
