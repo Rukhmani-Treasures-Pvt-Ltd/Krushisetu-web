@@ -1,6 +1,6 @@
 # Krushisetu website: builds the React app and serves it with Caddy, which also handles HTTPS
 # and passes /api on to Django (see Caddyfile).
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
