@@ -11,6 +11,10 @@
 	servers {
 		protocols h1 h2
 	}
+	# Request numbers for the monitoring, per site name (read on port 2021, at the end of this file).
+	metrics {
+		per_host
+	}
 }
 
 # Container health check only: not published outside the container.
@@ -92,4 +96,10 @@ www.{$SITE_DOMAIN} {
 		header Cache-Control no-store
 		respond "{err.status_code} {err.status_text}"
 	}
+}
+
+# Request numbers for Prometheus (docker-compose.monitoring.yml). Reachable only on Docker's own
+# networks: this port is never published.
+http://:2021 {
+	metrics
 }

@@ -55,7 +55,7 @@ step "Copying the database"
 db_running || die "The database isn't running."
 mkdir -p "$BACKUP_DIR"
 dump="$BACKUP_DIR/nightly-$(date +%Y%m%d-%H%M%S).dump"
-docker compose exec -T db pg_dump -U postgres -d "$(db_name)" -Fc > "$dump.part"
+(umask 077 && docker compose exec -T db pg_dump -U postgres -d "$(db_name)" -Fc > "$dump.part")
 # A copy that can't be read back is worse than none, because it looks fine.
 docker compose exec -T db pg_restore -l < "$dump.part" > /dev/null || die "The new database copy is broken."
 mv "$dump.part" "$dump"
@@ -80,6 +80,20 @@ if [ "$(date +%u)" = 7 ]; then
   step "Sunday: reading back 5% of the stored data to check it"
   restic_run -- check --read-data-subset 5%
 fi
+
+# For the monitoring: when the last good backup finished, and how big the database copy was.
+# Grafana emails you when this is more than 26 hours old (monitoring/grafana/provisioning/alerting).
+install -d -m 755 "$BACKUP_DIR/metrics"
+cat > "$BACKUP_DIR/metrics/backup.prom.part" <<EOF
+# HELP krushisetu_backup_last_success_timestamp_seconds When the last good backup finished.
+# TYPE krushisetu_backup_last_success_timestamp_seconds gauge
+krushisetu_backup_last_success_timestamp_seconds $(date +%s)
+# HELP krushisetu_backup_database_bytes Size of the database copy in the last good backup.
+# TYPE krushisetu_backup_database_bytes gauge
+krushisetu_backup_database_bytes $(stat -c %s "$dump")
+EOF
+chmod 644 "$BACKUP_DIR/metrics/backup.prom.part"
+mv "$BACKUP_DIR/metrics/backup.prom.part" "$BACKUP_DIR/metrics/backup.prom"
 
 # Tells an outside watcher (a heartbeat check, e.g. healthchecks.io) that the backup worked. If this ping
 # doesn't come, it emails you.

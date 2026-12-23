@@ -21,7 +21,7 @@ fetch_dump() {
   mkdir -p "$BACKUP_DIR"
   local out
   out="$BACKUP_DIR/restored-$(date +%Y%m%d-%H%M%S).dump"
-  restic_run -- dump "${1:-latest}" /backup/database/krushisetu.dump --host krushisetu > "$out.part"
+  (umask 077 && restic_run -- dump "${1:-latest}" /backup/database/krushisetu.dump --host krushisetu > "$out.part")
   docker compose exec -T db pg_restore -l < "$out.part" > /dev/null || die "That backup's database copy is broken."
   mv "$out.part" "$out"
   keep_newest 3 restored

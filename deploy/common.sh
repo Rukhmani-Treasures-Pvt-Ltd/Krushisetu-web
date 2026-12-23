@@ -51,7 +51,7 @@ db_snapshot() {
   mkdir -p "$BACKUP_DIR"
   local file
   file="$BACKUP_DIR/$1-$(date +%Y%m%d-%H%M%S).dump"
-  docker compose exec -T db pg_dump -U postgres -d "$(db_name)" -Fc > "$file.part"
+  (umask 077 && docker compose exec -T db pg_dump -U postgres -d "$(db_name)" -Fc > "$file.part")   # yours only
   mv "$file.part" "$file"
   echo "Safety copy: $file ($(du -h "$file" | cut -f1))"
   keep_newest 5 "$1"
@@ -106,6 +106,9 @@ image_prefix() { local p; p=$(env_get IMAGE_PREFIX); echo "${p:-krushisetu}"; }
 
 # Starts the version $1 (a commit) whose images are already built.
 start_version() {
+  # The monitoring reads the backup marker from here (docker-compose.monitoring.yml). Made now, or
+  # Docker would make it, owned by root, and backup.sh couldn't write in it.
+  install -d -m 755 "$BACKUP_DIR/metrics"
   IMAGE_TAG=$1 docker compose up -d --remove-orphans --wait --wait-timeout 300
 }
 

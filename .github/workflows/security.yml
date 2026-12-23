@@ -81,6 +81,14 @@ jobs:
         run: |
           printf 'SITE_DOMAIN=example.com\nACME_EMAIL=ci@example.com\nDB_PASSWORD=x\nPOSTGRES_ADMIN_PASSWORD=x\n' > .env
           docker compose -f docker-compose.prod.yml config --quiet
+      - name: Monitoring settings are valid
+        run: |
+          printf 'GRAFANA_ADMIN_PASSWORD=x\nMONITORING_DB_PASSWORD=x\nALERT_EMAIL_TO=ci@example.com\nSMTP_USER=ci@example.com\nSMTP_PASSWORD=x\n' >> .env
+          docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml config --quiet
+          docker run --rm -v "$PWD/monitoring/prometheus:/p:ro" --entrypoint promtool prom/prometheus:v3.17.0 check config /p/prometheus.yml
+          docker run --rm -v "$PWD/monitoring/loki:/l:ro" grafana/loki:3.7.11 -config.file=/l/loki.yaml -verify-config
+          docker run --rm -v "$PWD/monitoring/alloy:/a:ro" grafana/alloy:v1.23.0 fmt /a/config.alloy > /dev/null
+          python3 -c 'import ast, json, pathlib; ast.parse(pathlib.Path("monitoring/docker-exporter/exporter.py").read_text()); [json.loads(p.read_text()) for p in pathlib.Path("monitoring/grafana/dashboards").glob("*.json")]'
       # CRITICAL holes with a fix stop the run. HIGH ones are listed only: most sit in the base images
       # (Caddy, Python) and go away when Dependabot brings their next release.
       - name: Holes in the images (Trivy)

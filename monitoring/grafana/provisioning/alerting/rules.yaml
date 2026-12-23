@@ -1,0 +1,334 @@
+# The alert rules (docs/Monitoring-Plan.md, part 5). Grafana checks them every minute; a rule that
+# stays broken for its "for" time sends an email (contact-points.yaml), and another when it is over.
+#
+# How each rule works: A is the question (to Prometheus or Loki), C the limit. Grafana reads "$" in
+# this file as a setting from the environment, so the texts below use none.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: site
+    folder: Krushisetu
+    interval: 1m
+    rules:
+      - uid: site-down
+        title: Site down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: 'min(probe_success)' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: lt, params: [1] } }] }
+        for: 2m
+        noDataState: Alerting       # no answer from the check at all is just as bad
+        execErrState: Alerting
+        labels: { severity: critical }
+        annotations:
+          summary: The site doesn't answer over HTTPS.
+          description: >-
+            /api/health/ failed for 2 minutes (it also checks the database and Redis). Look at:
+            docker compose ps, then docker compose logs --tail 100 backend web.
+
+      - uid: site-errors
+        title: Many server errors
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # Percentage of 5xx answers, but only once there are at least 5 of them.
+              expr: >-
+                100 * sum(rate(caddy_http_request_duration_seconds_count{host!="_other",code=~"5.."}[5m]))
+                / sum(rate(caddy_http_request_duration_seconds_count{host!="_other"}[5m]))
+                and on() sum(increase(caddy_http_request_duration_seconds_count{host!="_other",code=~"5.."}[5m])) >= 5
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [5] } }] }
+        for: 5m
+        noDataState: OK             # no errors, or no visitors
+        execErrState: Alerting
+        labels: { severity: critical }
+        annotations:
+          summary: More than 5% of the site's answers are server errors (5xx).
+          description: >-
+            Something in the code or the database is broken. See the "Logs" dashboard for the backend's
+            error lines, and the "Site" dashboard for when it started.
+
+      - uid: site-slow
+        title: Site slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              queryType: instant
+              # The typical (median) time of the API requests in the last 10 minutes, from Caddy's log.
+              expr: >-
+                max(quantile_over_time(0.5, {service="web"} | json | request_uri=~"/api/.*" | __error__=""
+                | unwrap duration [10m]))
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [2] } }] }
+        for: 10m
+        noDataState: OK
+        execErrState: Alerting
+        labels: { severity: warning }
+        annotations:
+          summary: Most API requests take more than 2 seconds.
+          description: >-
+            Often the server is short of memory, or the database is busy. See the "Server", "Containers"
+            and "Database and Redis" dashboards.
+
+  - orgId: 1
+    name: containers
+    folder: Krushisetu
+    interval: 1m
+    rules:
+      - uid: container-stopped
+        title: Container stopped
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # How many of the site's 5 lasting containers are not running; only while the
+              # docker-exporter can see Docker (otherwise "Monitoring source not reporting" fires).
+              expr: >-
+                (5 - (count(krushisetu_container_running{service=~"web|backend|scheduler|db|redis"} == 1) or vector(0)))
+                and on() (max(krushisetu_docker_exporter_up) == 1)
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        for: 2m
+        noDataState: OK             # Docker not seen: "Monitoring source not reporting" covers it
+        execErrState: Alerting
+        labels: { severity: critical }
+        annotations:
+          summary: A container of the site is not running (web, backend, scheduler, db or redis).
+          description: >-
+            See which one with docker compose ps -a, and why with docker compose logs --tail 100 <name>.
+            Start it again with docker compose up -d.
+
+      - uid: container-unhealthy
+        title: Container unhealthy
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: 'max by (service) (krushisetu_container_unhealthy)' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+        for: 5m
+        noDataState: OK
+        execErrState: Alerting
+        labels: { severity: critical }
+        annotations:
+          summary: A container's health check keeps failing (the email names the service).
+          description: >-
+            The container runs but doesn't work. docker compose logs --tail 100 <service> shows why;
+            docker compose restart <service> often helps.
+
+      - uid: container-restarting
+        title: Container restarting
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: 'max by (service) (increase(krushisetu_container_restarts_total[15m]))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [2] } }] }
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        labels: { severity: critical }
+        annotations:
+          summary: A container crashed and restarted 3 times or more in 15 minutes.
+          description: >-
+            It keeps crashing. docker compose logs --tail 200 <service> shows the error. If it started after
+            an update: bash deploy/rollback.sh.
+
+  - orgId: 1
+    name: server
+    folder: Krushisetu
+    interval: 1m
+    rules:
+      - uid: disk-full
+        title: Disk filling up
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max(100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}))'
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [80] } }] }
+        for: 15m
+        noDataState: NoData
+        execErrState: Alerting
+        labels: { severity: warning }
+        annotations:
+          summary: The server's disk is more than 80% full.
+          description: >-
+            A full disk stops the database. See what is big with df -h / and docker system df; old images go
+            with docker image prune -a (the live and previous versions are kept by deploy.sh).
+
+      - uid: memory-low
+        title: Memory low
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: 'min(100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: lt, params: [10] } }] }
+        for: 15m
+        noDataState: NoData
+        execErrState: Alerting
+        labels: { severity: warning }
+        annotations:
+          summary: Less than 10% of the server's memory is free.
+          description: >-
+            The server slows down and may stop a container. The "Containers" dashboard shows which one uses
+            the most memory.
+
+      - uid: swap-heavy
+        title: Swap heavily used
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: 'max(100 * (1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes))' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [50] } }] }
+        for: 15m
+        noDataState: OK
+        execErrState: Alerting
+        labels: { severity: warning }
+        annotations:
+          summary: More than half of the swap is in use.
+          description: >-
+            The server is short of memory and uses the (slow) disk instead. See the "Containers" dashboard.
+
+      - uid: backup-missing
+        title: Backup missing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # Hours since the last good backup (deploy/backup.sh writes the time); huge if there never was one.
+              expr: '(time() - (max(krushisetu_backup_last_success_timestamp_seconds) or vector(0))) / 3600'
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [26] } }] }
+        for: 0s
+        noDataState: Alerting
+        execErrState: Alerting
+        labels: { severity: critical }
+        annotations:
+          summary: No good backup for more than 26 hours (or never).
+          description: >-
+            See why: journalctl -u krushisetu-backup --no-pager | tail -n 50. Make one now: bash deploy/backup.sh.
+
+      - uid: certificate-expiring
+        title: Certificate expiring
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: '(min(probe_ssl_earliest_cert_expiry) - time()) / 86400' }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: lt, params: [14] } }] }
+        for: 1h
+        noDataState: OK             # "Site down" covers a check that gets no answer
+        execErrState: Alerting
+        labels: { severity: warning }
+        annotations:
+          summary: The HTTPS certificate expires in less than 14 days.
+          description: >-
+            Caddy renews it by itself about 30 days before; this means renewing failed. docker compose logs web
+            | grep -i acme shows why (often: the domain's DNS doesn't point to this server any more).
+
+  - orgId: 1
+    name: logs-and-monitoring
+    folder: Krushisetu
+    interval: 1m
+    rules:
+      - uid: log-errors
+        title: Errors in the backend log
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              queryType: instant
+              expr: 'sum(count_over_time({service=~"backend|scheduler"} |~ "\\b(ERROR|CRITICAL)\\b" [5m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [20] } }] }
+        for: 0s
+        noDataState: OK
+        execErrState: Alerting
+        labels: { severity: warning }
+        annotations:
+          summary: More than 20 error lines from the backend in 5 minutes.
+          description: >-
+            Catches errors that don't show as 5xx answers, e.g. a failing payment webhook or scheduler job. Read
+            them in the "Logs" dashboard (search: ERROR).
+
+      - uid: monitoring-source-down
+        title: Monitoring source not reporting
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # Every source Prometheus reads, plus "docker": whether the docker-exporter can reach Docker.
+              expr: >-
+                min by (job) (up)
+                or label_replace(min(krushisetu_docker_exporter_up), "job", "docker", "", "")
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: lt, params: [1] } }] }
+        for: 5m
+        noDataState: Alerting
+        execErrState: Alerting
+        labels: { severity: warning }
+        annotations:
+          summary: Part of the monitoring stopped reporting (the email names it; "docker" = Docker doesn't answer the docker-exporter).
+          description: >-
+            Its numbers are missing, so its alerts can't work. Look at docker compose ps and
+            docker compose logs --tail 50 <that part>.

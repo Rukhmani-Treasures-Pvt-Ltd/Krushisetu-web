@@ -26,6 +26,7 @@ Contents:
 9. [Everyday work](#9-everyday-work)
 10. [When something goes wrong](#10-when-something-goes-wrong)
 11. [Good to know](#11-good-to-know)
+12. [Monitoring: dashboards and alert emails](#12-monitoring-dashboards-and-alert-emails)
 
 ---
 
@@ -137,6 +138,9 @@ Each line has a note in the file. In short:
   login codes only appear in the log (`docker compose logs backend | grep "SMS to"`)
 - `HSTS_SECONDS`: leave it at 3600 for the first week; when everything works, set it to `31536000`
   and run `docker compose up -d`
+- `GRAFANA_ADMIN_PASSWORD`, `MONITORING_DB_PASSWORD`: two more secrets from `openssl rand -hex 32`
+- `ALERT_EMAIL_TO`, `SMTP_USER`, `SMTP_PASSWORD`: where the alert emails go and the account that sends
+  them; see [part 12](#12-monitoring-dashboards-and-alert-emails) for the Gmail app password
 
 ## 7. First start
 
@@ -201,8 +205,9 @@ month, every month for 6 months. Every Sunday it also reads back 5% of the store
    sudo bash deploy/backup.sh --install
    ```
 
-6. Optional but useful: a free check on [healthchecks.io](https://healthchecks.io) ("period 1 day, grace
-   2 hours"). Put its ping URL in `BACKUP_PING_URL`. If a night's backup doesn't arrive, it emails you.
+6. The monitoring emails you ("Backup missing") when there was no good backup for 26 hours. Optional
+   extra: a free check on [healthchecks.io](https://healthchecks.io) ("period 1 day, grace 2 hours").
+   Put its ping URL in `BACKUP_PING_URL`. It still emails you when the whole server is down.
 
 ### Check
 
@@ -232,6 +237,7 @@ All in `/opt/krushisetu`.
 | Restart one container | `docker compose restart backend` |
 | Django commands | `docker compose exec backend python manage.py <command>` |
 | Disk space | `df -h /` and `docker system df` |
+| Dashboards and log search | Grafana, see [part 12](#12-monitoring-dashboards-and-alert-emails) |
 
 How an update works: push to `main` on GitHub (after the checks there are green), then on the server
 `bash deploy/deploy.sh`. It:
@@ -246,6 +252,9 @@ How an update works: push to `main` on GitHub (after the checks there are green)
 The images of the live version and the one before are kept, so `rollback.sh` takes seconds.
 
 ## 10. When something goes wrong
+
+**An alert email arrived.** The table in [part 12](#12-monitoring-dashboards-and-alert-emails) says
+what each one means and what to look at first.
 
 **The site is down.** `docker compose ps`: which container isn't healthy? Then
 `docker compose logs --tail 100 <that one>`. Often `docker compose up -d` fixes it. If it started after
@@ -282,9 +291,103 @@ restore is saved in `backups/pre-restore-*.dump` in case it was the wrong one.
 - **Going back doesn't undo database changes.** A new version may add tables or columns; the older
   code usually ignores them. Removing or renaming a column is best done in two releases.
 - **Docker skips the firewall** for ports it publishes. Only 80 and 443 are published, and those are
-  meant to be open. Don't publish the database or Redis ports.
+  meant to be open. Grafana's port 3000 is published on `127.0.0.1` only, which is the server itself.
+  Don't publish the database or Redis ports.
 - **Copies on the server itself** in `backups/`: the newest 5 from before updates, 5 from before
   restores, 3 nightly and 3 restored. They are for quick undo, not a backup: B2 is the backup.
 - **`docker compose down -v` deletes all data** (database, photos, certificates). Never use `-v` on the
   server.
 - The files `.env`, `backup.env`, `backups/` and `deploy/.state/` are not in Git, on purpose.
+
+## 12. Monitoring: dashboards and alert emails
+
+The monitoring runs on the same server, next to the site, and starts with it (`deploy.sh` starts both).
+It does two things:
+
+- **Emails you** when something is wrong: the site is down or slow, many errors, a crashed container,
+  a full disk, low memory, a missing backup, a certificate about to expire.
+- **Dashboards** in Grafana: visits, errors, response times, server, containers, database, backups, and
+  a search over all logs of the last 14 days.
+
+All of it is free: open-source programs on your own server. It uses about 0.7 GB of the 8 GB memory.
+
+### Set up (once, before the first start)
+
+1. **An account that sends the emails.** Easiest: a Gmail address (a new one just for this is fine).
+   On that Google account turn on **2-Step Verification**, then go to
+   myaccount.google.com → Security → **App passwords**, make one named "krushisetu" and copy the
+   16 letters (without spaces). Grafana uses this app password, never the account's real password.
+2. In `.env` (part 6) fill in:
+
+   ```ini
+   GRAFANA_ADMIN_PASSWORD=<openssl rand -hex 32>
+   MONITORING_DB_PASSWORD=<openssl rand -hex 32>
+   ALERT_EMAIL_TO=<your own address, where the alerts arrive>
+   SMTP_USER=<the Gmail address>
+   SMTP_PASSWORD=<the 16 letters>
+   ```
+
+   Another email provider: also set `SMTP_HOST=<its server>:587`.
+   After changing these later: `docker compose up -d`.
+
+### Open Grafana
+
+Grafana can't be reached from the internet, on purpose. Open it through your SSH login. In PowerShell
+on your computer:
+
+```powershell
+ssh -L 3000:localhost:3000 pranav@1.2.3.4
+```
+
+Keep that window open and go to `http://localhost:3000` in your browser. Log in as `admin` with
+`GRAFANA_ADMIN_PASSWORD`. **Dashboards → Krushisetu** has six dashboards:
+
+| Dashboard | What it shows |
+| --- | --- |
+| **Site** | Visits per minute, errors, response times, the slowest addresses, whether the site answers |
+| **Server** | CPU, memory, swap, disk, network |
+| **Containers** | Running or not, health, restarts, memory and CPU of each container |
+| **Database and Redis** | Connections, database size, Redis memory |
+| **Logs** | All logs of the last 14 days; pick a container and type a word, e.g. `ERROR` or `payments` |
+| **Backups** | When the last good backup ran, and its size |
+
+**Check the email once:** Alerting → Contact points → `email` → **Test**. The test email should arrive
+within a minute. If not: `docker compose logs grafana | grep -i email` usually names the problem
+(often a wrong app password).
+
+### What the alert emails mean
+
+Each alert sends one email when it starts, a reminder every 4 hours while it lasts, and a "RESOLVED"
+email when it is over. Short blips send nothing: most alerts wait a few minutes first.
+
+| Email | Means | Look at first |
+| --- | --- | --- |
+| **Site down** | The site didn't answer over HTTPS for 2 minutes | `docker compose ps`, then part 10 |
+| **Many server errors** | More than 5% of answers were errors (5xx) for 5 minutes | `docker compose logs --tail 100 backend`; after an update: `rollback.sh` |
+| **Site slow** | Most API requests took more than 2 seconds for 10 minutes | Server dashboard (memory, CPU); Database dashboard |
+| **Container stopped** | web, backend, scheduler, db or redis isn't running | `docker compose ps`, then `docker compose up -d` |
+| **Container unhealthy** | A container's health check keeps failing | `docker compose logs --tail 100 <service>` |
+| **Container restarting** | A container crashed 3 times in 15 minutes | Its log; often memory or a wrong `.env` value |
+| **Disk filling up** | The disk is more than 80% full | `df -h /`, `docker system df`; `docker image prune` |
+| **Memory low** / **Swap heavily used** | The server is short of memory | Containers dashboard: which one uses the most |
+| **Backup missing** | No good backup for 26 hours | `journalctl -u krushisetu-backup --no-pager \| tail -n 30` (part 8) |
+| **Certificate expiring** | The HTTPS certificate ends in less than 14 days (Caddy normally renews it well before that) | `docker compose logs web \| grep -i certificate`; usually DNS |
+| **Errors in the backend log** | More than 20 error lines in 5 minutes | Logs dashboard, container `backend`, search `ERROR` |
+| **Monitoring source not reporting** | Part of the monitoring itself stopped (the email names it; `docker` = Docker doesn't answer the docker-exporter) | `docker compose ps`; `docker compose up -d` |
+
+### A check from outside (UptimeRobot, free)
+
+If the whole server stops, the monitoring stops with it and can't email you. A free outside check covers
+that: make an account at [uptimerobot.com](https://uptimerobot.com) (free plan, no card), add a
+monitor of type **HTTP(s)** for `https://krushisetu.in/api/health/` every 5 minutes, with your email.
+
+### Good to know
+
+- Numbers are kept 15 days and logs 14 days; older data is deleted by itself (about 2–5 GB of disk).
+- Every monitoring container has a memory limit, so it can never take memory from the site.
+- The monitoring only reads. It has its own read-only database user, and it sees the list of containers
+  through a read-only filter, never Docker's control socket.
+- To run the site without the monitoring, keep only `docker-compose.prod.yml` in `COMPOSE_FILE` in
+  `.env`, then `docker compose up -d --remove-orphans`.
+- Dashboards and alerts are files in `monitoring/grafana/`. Changes made in Grafana's screens aren't
+  saved; change the files and deploy instead.
