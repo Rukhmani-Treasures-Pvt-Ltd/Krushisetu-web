@@ -3,3 +3,8 @@ docs/Krushisetu-Frontend-Reference.pdf
 
 # Settings and secrets of the live site (docker-compose.prod.yml)
 /.env
+
+# Server: which version is live, local database copies, backup passwords (deploy/*.sh)
+/deploy/.state/
+/backups/
+/backup.env

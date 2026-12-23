@@ -372,14 +372,14 @@ The live site runs in Docker on one server, described in `docker-compose.prod.ym
 | `scheduler` | `flush_boost_counts` every 5 minutes, `flushexpiredtokens` once a day |
 | `db`, `redis` | PostgreSQL 18 and Redis 8, on a network without internet access |
 
-On the server, in the main folder:
+Setting up the server, updates, going back, backups and restores: **`docs/Server-Guide.md`** (scripts in `deploy/`). On the server, in the main folder:
 
 ```bash
 cp .env.production.example .env && chmod 600 .env   # then fill it in
-docker compose up -d --build --wait
-docker compose run --rm backend python manage.py load_places       # first time only
-docker compose run --rm backend python manage.py createsuperuser   # first time only
-docker compose logs -f backend                                     # errors of the live site
+bash deploy/deploy.sh                                          # build and start; again for every update
+docker compose exec backend python manage.py load_places       # first time only
+docker compose exec backend python manage.py createsuperuser   # first time only
+docker compose logs -f backend                                 # errors of the live site
 ```
 
 - **Data** is in the Docker volumes `db_data`, `media`, `redis_data` and `caddy_data`. `docker compose down` keeps them; `docker compose down -v` **deletes them all**.
