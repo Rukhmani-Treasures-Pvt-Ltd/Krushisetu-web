@@ -167,7 +167,12 @@ with the same secret as `RAZORPAY_WEBHOOK_SECRET`.
 
 ## 8. Backups
 
-Every night at 02:30 the server sends three things to Backblaze B2, encrypted with a password only you
+**For now (until the app is built or there are many users) the backups are made by hand, to your own
+computer:** on your computer, `powershell -ExecutionPolicy Bypass -File deploy\get-backup.ps1 -Server pranav@1.2.3.4`
+downloads the database, the photos and `.env` in one file to Documents\KrushiSetu-Backups. Putting it back:
+`bash deploy/local-backup.sh restore <file.tar>`. All the steps: Deployment Guide, section 10.
+
+**Later: the nightly cloud backup.** Every night at 02:30 the server sends three things to Backblaze B2, encrypted with a password only you
 have: the database, the uploaded photos and `.env`. Kept: every day for a week, every week for a
 month, every month for 6 months. Every Sunday it also reads back 5% of the stored data to check it.
 
