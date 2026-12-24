@@ -1,6 +1,6 @@
 # KrushiSetu – Complete Deployment Guide
 
-**From buying the server to an open site, step by step:** the server, the domain, Docker, the settings, the first start, Google sign-in, Razorpay, backups, monitoring and the final checks.
+**From buying the server to an open site, step by step:** the server, the domain, Docker, the settings, the first start, Google sign-in, Razorpay, backups to your own computer, monitoring and the final checks.
 **For:** the person who sets up the live site. Follow it top to bottom; every step says where to type it (your computer or the server).
 **Time:** about 3 hours of work. Waiting times on top: DNS (minutes to hours), Razorpay's KYC (days), the SMS sender registration (DLT, days to weeks: start it first).
 **Background reading (not needed to follow this guide):** Server Guide (everyday work), Docker guide (every Docker file explained), Monitoring Explained (every monitoring file explained). All in `docs/`.
@@ -15,7 +15,7 @@ At the end you will have **one server** (Hostinger KVM 2: 2 CPU, 8 GB memory, Ub
 | --- | --- | --- |
 | **The site** | `web` (Caddy), `backend` (Django), `scheduler`, `db` (PostgreSQL), `redis`; `migrate` runs once per start | The website and API over HTTPS, with a free certificate renewed by itself |
 | **The monitoring** | `prometheus`, `loki`, `alloy`, `grafana`, `node-exporter`, `docker-exporter`, `docker-proxy`, `postgres-exporter`, `redis-exporter`; `monitoring-db-user` runs once per start | Dashboards, log search and **alert emails** |
-| **Backups** | (a nightly job, not a container) | Database, photos and settings to Backblaze B2 every night, encrypted |
+| **Backups** | (by hand, for now) | One command on your computer downloads the database, photos and settings in one file (section 10). Nightly cloud backups later |
 
 **Where the Docker images come from:** nothing is uploaded from your computer. `deploy.sh` downloads the code from GitHub and **builds the two images of the site on the server** (`backend` from `backend/Dockerfile`, `web` from `frontend/Dockerfile`, which also builds the React website). All other images (PostgreSQL, Redis, Grafana, …) are official images downloaded from Docker Hub, at fixed versions written in the compose files. No image registry or extra account is needed.
 
@@ -25,7 +25,7 @@ At the end you will have **one server** (Hostinger KVM 2: 2 CPU, 8 GB memory, Ub
 | --- | --- |
 | Hostinger KVM 2 | Hostinger's price (a longer plan is cheaper per month) |
 | Domain | About one year's registration, renewed yearly |
-| Backblaze B2 (backups) | Free up to 10 GB, then pay per use |
+| Backblaze B2 (backups, later) | Free up to 10 GB, then pay per use |
 | Razorpay | A fee per successful payment, no monthly cost |
 | SMS (2Factor, with DLT) | Per message sent (see the OTP/SMS quotation) |
 | Everything else (Docker, monitoring, Gmail alerts, UptimeRobot, Let's Encrypt) | **Free** |
@@ -57,7 +57,7 @@ Keep the file `id_ed25519` (without `.pub`) private, and make a safe copy of it:
 
 ### 2.3 A safe place for the passwords
 
-You will make about 12 secrets in this guide. Keep them in a **password manager** (for example Bitwarden, free). They never go into Git, chat or email. The full list is in section 15.
+You will make about 10 secrets in this guide. Keep them in a **password manager** (for example Bitwarden, free). They never go into Git, chat or email. The full list is in section 15.
 
 ---
 
@@ -71,7 +71,7 @@ Do this first: some of them take days to approve.
 | **Razorpay** (live mode) | Real payments | Sign up, finish the **KYC** (business documents, bank account). Test keys work at once; live keys after approval |
 | **Hostinger** | The server (and the domain, if bought there) | Section 4 |
 | **Domain** | The site's address, e.g. `krushisetu.in` | Any registrar; Hostinger is simplest |
-| **Backblaze B2** | Backups | backblaze.com → Cloud Storage. Free up to 10 GB |
+| **Backblaze B2** | Backups (**later**, not needed now) | backblaze.com → Cloud Storage. Free up to 10 GB |
 | **Google Cloud** | "Continue with Google" | console.cloud.google.com; a project and an OAuth client (section 9.1) |
 | **A Gmail address for the alerts** | Alert emails from the monitoring | A new one just for this is fine. Turn on **2-Step Verification**; later you make an app password (section 7) |
 | **UptimeRobot** | A check of the site from outside | uptimerobot.com, free plan, no card (section 11.4) |
@@ -225,7 +225,7 @@ nano .env
 
 Rules for the file: no quotes, no spaces around `=`, and only letters, digits, `-` and `_` in secrets.
 
-**Save a copy of the filled-in `.env` in the password manager.** (The nightly backup also keeps an encrypted copy.)
+**Save a copy of the filled-in `.env` in the password manager.** (Every backup to your computer also holds a copy, section 10.)
 
 ---
 
@@ -320,41 +320,79 @@ When DLT is approved and the 2Factor account has its API key and the approved te
 
 ---
 
-## 10. Backups
+## 10. Backups: a copy on your own computer
 
-Every night at 02:30 the server sends the database, the uploaded photos and `.env` to Backblaze B2, encrypted with a password only you have. Kept: daily for a week, weekly for a month, monthly for 6 months.
+**The nightly backup to the cloud (Backblaze B2) is not set up for now.** It comes later, when the app is built or the site has many users (section 10.5). Until then you make a backup **by hand**, with one command on your own computer: the server packs the database, the photos and the settings into one file, and your computer downloads it.
 
-1. **On Backblaze:** **Create a Bucket**, name e.g. `krushisetu-backup-<random>`, **Private**. Note its **Endpoint**, e.g. `s3.us-east-005.backblazeb2.com`.
-2. **Application Keys → Add a New Application Key:** access to **this bucket only**, Read and Write. Note `keyID` and `applicationKey` (shown once).
-3. **On the server:**
+### 10.1 What protects the data now
 
-   ```bash
-   openssl rand -hex 32      # this is the backup password: copy it into the password manager
-   nano backup.env
+| Protection | When | Where it is |
+| --- | --- | --- |
+| **Backup to your computer** (10.2) | Whenever you run it: once a week, and before anything risky | Your computer (and the newest 2 on the server) |
+| Safety copy of the database | By itself, before every update (`deploy.sh`) and every restore | The server, `backups/` (newest 5) |
+
+The safety copies on the server are lost if the server is lost. **Only the copy on your computer survives that**, so make it often.
+
+### 10.2 Make a backup to your computer
+
+In **PowerShell on your computer**, in the project folder:
+
+```powershell
+cd $HOME\Documents\GitHub\Krushisetu-web
+powershell -ExecutionPolicy Bypass -File deploy\get-backup.ps1 -Server pranav@1.2.3.4
+```
+
+It takes a minute or two (longer when there are many photos). What happens:
+
+| Step | What |
+| --- | --- |
+| 1 | It logs in to the server with your SSH key and runs `deploy/local-backup.sh` there |
+| 2 | The server copies the database and checks that the copy can be read back |
+| 3 | It copies the uploaded photos and the `.env` settings, and packs everything into one file, `krushisetu-<date>-<time>.tar` |
+| 4 | Your computer downloads it to **Documents\KrushiSetu-Backups**, then checks the size is the same as on the server and that the file opens |
+
+The file holds:
+
+| Inside | What |
+| --- | --- |
+| `database.dump` | The whole database: users, listings, payments, credits |
+| `photos.tar` | All uploaded photos |
+| `settings.env` | The `.env` file, so **all the passwords** |
+| `README.txt` | When it was made, and which version was live |
+
+**Keep it private:** don't put the folder in a shared drive or send the file to anyone. Keep the newest few and delete older ones by hand. For extra safety, copy one now and then to a USB drive.
+
+(The ExecutionPolicy part is needed because Windows doesn't run downloaded scripts by default; it allows only this one run.)
+
+### 10.3 Put a backup back (the server still works)
+
+For example after data was deleted by mistake. **Everything saved after the backup was made is lost** (new users, listings, payments), so use it only when needed. In **PowerShell on your computer**:
+
+```powershell
+scp "$HOME\Documents\KrushiSetu-Backups\krushisetu-20270115-203000.tar" pranav@1.2.3.4:/opt/krushisetu/backups/
+ssh -t pranav@1.2.3.4 "cd /opt/krushisetu && bash deploy/local-backup.sh restore backups/krushisetu-20270115-203000.tar"
+```
+
+Use your file's name. (A backup that is still on the server is in `backups/local/`; then only the second command is needed, with that path.) It asks you to type `RESTORE`, saves a copy of the current database first (`backups/pre-restore-*.dump`, in case it was the wrong file), loads the database, puts back photos that are missing (photos that are there are left alone), and saves the backed-up settings as `backups/restored.env` to compare with `.env`.
+
+### 10.4 The server is lost completely
+
+1. A new server, and sections 4 (DNS to the new IP), 5 and 6, as the first time.
+2. Get the settings out of the newest backup, **in PowerShell on your computer** (Windows has `tar` built in), and send them to the server as `.env`:
+
+   ```powershell
+   cd $HOME\Documents\KrushiSetu-Backups
+   tar -xf krushisetu-20270115-203000.tar settings.env
+   scp settings.env pranav@1.2.3.4:/opt/krushisetu/.env
+   del settings.env
    ```
 
-   ```ini
-   RESTIC_REPOSITORY=s3:https://s3.us-east-005.backblazeb2.com/krushisetu-backup-abc123
-   RESTIC_PASSWORD=<the password from openssl>
-   AWS_ACCESS_KEY_ID=<keyID>
-   AWS_SECRET_ACCESS_KEY=<applicationKey>
-   BACKUP_PING_URL=
-   ```
+3. **On the server:** `chmod 600 .env`, then `bash deploy/deploy.sh` (section 8). No `load_places` or `createsuperuser`: they come back with the database.
+4. Put the backup back as in 10.3. The site is as it was when the backup was made.
 
-   No quotes, no spaces around `=`. Then `chmod 600 backup.env`.
+### 10.5 Cloud backups later
 
-4. **Save `backup.env` outside the server:** in the password manager **and printed on paper**. Without `RESTIC_PASSWORD` nobody can open the backups, you included. If the server is lost, this file is how you get everything back.
-5. **First backup, a restore test, and the nightly run:**
-
-   ```bash
-   bash deploy/backup.sh                    # about a minute; ends with "Backup done"
-   bash deploy/restore.sh test              # loads it into a side database, shows row counts, deletes it
-   sudo bash deploy/backup.sh --install     # every night at 02:30 from now on
-   ```
-
-After the first backup, the monitoring's Backups dashboard shows "0.0 hours" and the "Backup missing" alert stays quiet.
-
----
+When the app is built or the site has many users, turn on the nightly encrypted backup to Backblaze B2 (about 20 minutes): a B2 bucket and key, a `backup.env` file, `bash deploy/backup.sh`, `bash deploy/restore.sh test`, and `sudo bash deploy/backup.sh --install`. The steps are in the Server Guide, part 8. From then on the "Backup missing" alert watches it by itself (until then it stays quiet). The backup to your computer keeps working next to it.
 
 ## 11. Monitoring
 
@@ -381,7 +419,7 @@ Keep that window open and go to `http://localhost:3000`. Log in as `admin`; the 
 | **Containers** | "Site containers running: 5", "Unhealthy: 0", a table of all containers |
 | **Database and Redis** | Both "Up", the database size |
 | **Logs** | The newest log lines; pick `backend` and type `ERROR` to search |
-| **Backups** | The backup of section 10 |
+| **Backups** | Empty for now (it shows the cloud backups, which come later) |
 
 ### 11.3 Test the alert email
 
@@ -416,8 +454,8 @@ Tick each one before you tell people about the site.
 | 7 | A real payment works and gives the credits; a refund works | Section 9.2, live keys |
 | 8 | `PAYMENT_GATEWAY=razorpay` (not `simulator`) | `grep PAYMENT_GATEWAY .env` |
 | 9 | Photo upload works (a listing with photos) | Site |
-| 10 | First backup done; restore test passed; nightly run installed | `bash deploy/restore.sh list`; `systemctl list-timers krushisetu-backup.timer` |
-| 11 | `backup.env` and `.env` saved outside the server | Password manager, paper |
+| 10 | A first backup is on your computer | Section 10.2; the file is in Documents\KrushiSetu-Backups |
+| 11 | `.env` saved outside the server | Password manager |
 | 12 | Grafana opens; the test email arrived; all 13 alerts Normal | Section 11 |
 | 13 | UptimeRobot monitor is green | uptimerobot.com |
 | 14 | `docker compose logs backend` shows no warnings except while SMS is still the console sender | Server |
@@ -454,15 +492,16 @@ bash deploy/rollback.sh
 | Restart one container | `docker compose restart backend` |
 | Django commands | `docker compose exec backend python manage.py <command>` |
 | Disk space | `df -h /` and `docker system df` |
-| Make a backup now | `bash deploy/backup.sh` |
+| Backup to your computer | On your computer: `powershell -ExecutionPolicy Bypass -File deploy\get-backup.ps1 -Server pranav@1.2.3.4` |
 
 ### 13.3 After one good week
 
 Set `HSTS_SECONDS=31536000` in `.env` (browsers then always use HTTPS for a year), then `docker compose up -d`.
 
-### 13.4 Every month
+### 13.4 Every week and every month
 
-- `bash deploy/restore.sh test`: a backup is only good if it can be restored.
+- **Every week:** a backup to your computer (section 10.2). Also before anything risky.
+- Think about turning on the cloud backups (section 10.5), at the latest when the site has many users and payments.
 - Look at the Server dashboard: disk and memory over the month.
 
 ---
@@ -474,12 +513,11 @@ Set `HSTS_SECONDS=31536000` in `.env` (browsers then always use HTTPS for a year
 | An alert email | The email names the problem and what to check; Server Guide part 12 explains each of the 13 | |
 | The site is down | `docker compose ps`, then `docker compose logs --tail 100 <the unhealthy one>` | `docker compose up -d`; after an update: `bash deploy/rollback.sh` |
 | An update broke something | `bash deploy/rollback.sh` | If it changed the tables: `bash deploy/restore.sh file backups/pre-deploy-<date>.dump` |
-| Data was deleted | `bash deploy/restore.sh list`, then `bash deploy/restore.sh database <id>` | Asks you to type RESTORE; a copy from just before is kept |
-| Photos were deleted | `bash deploy/restore.sh photos` | Existing photos are left alone |
+| Data was deleted | Section 10.3, with the newest backup from your computer | Asks you to type RESTORE; a copy from just before is kept |
 | The first start fails at HTTPS | `nslookup krushisetu.in` | DNS not ready yet |
 | No alert emails | `docker compose logs grafana \| grep -i email` | Wrong or spaced app password |
 | Can't log in over SSH | Hostinger panel → VPS → **Browser terminal** (or the root window) | Wrong key file; fail2ban blocked your address for an hour |
-| The server is lost completely | Server Guide part 10: a new server, `backup.env`, `restore.sh settings`, `deploy.sh`, `restore.sh database` and `photos` | About an hour |
+| The server is lost completely | Section 10.4: a new server, `.env` from the newest backup, `deploy.sh`, then the restore | The site is back as it was at that backup |
 
 ---
 
@@ -495,7 +533,7 @@ Set `HSTS_SECONDS=31536000` in `.env` (browsers then always use HTTPS for a year
 | Gmail app password (`SMTP_PASSWORD`) | Google | `.env` | Password manager |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay / you | `.env` | Password manager |
 | `GOOGLE_CLIENT_ID` | Google Cloud | `.env` | (not secret) |
-| `RESTIC_PASSWORD`, B2 `keyID` and `applicationKey` | You / Backblaze (section 10) | `backup.env` | Password manager **and paper** |
+| **Backup files** (hold `.env`, so all of the above from the server) | `get-backup.ps1` (section 10.2) | Documents\KrushiSetu-Backups on your computer | A USB drive now and then |
 
 ### What is on the server
 
@@ -503,10 +541,9 @@ Set `HSTS_SECONDS=31536000` in `.env` (browsers then always use HTTPS for a year
 | --- | --- | --- |
 | `/opt/krushisetu` | The project | Yes |
 | `/opt/krushisetu/.env` | All settings and secrets | **No** |
-| `/opt/krushisetu/backup.env` | Backup settings and password | **No** |
-| `/opt/krushisetu/backups/` | Local database copies (before updates and restores) and the backup marker | **No** |
+| `/opt/krushisetu/backups/` | Safety copies of the database (before updates and restores); `local/` = the newest 2 backups for your computer | **No** |
 | `/opt/krushisetu/deploy/.state/` | Which version is live, and the one before | **No** |
-| Docker volumes | The database, photos, certificates, monitoring data | **No** (in the B2 backup: database, photos, `.env`) |
+| Docker volumes | The database, photos, certificates, monitoring data | **No** (database and photos are in your backups, section 10) |
 
 **Never run `docker compose down -v` on the server:** `-v` deletes all volumes, which means the database, the photos and the certificates.
 
@@ -523,7 +560,7 @@ Set `HSTS_SECONDS=31536000` in `.env` (browsers then always use HTTPS for a year
 9. `bash deploy/deploy.sh`
 10. `load_places`, `createsuperuser`
 11. Google sign-in, Razorpay webhook (test, then live)
-12. `backup.env`, first backup, `restore.sh test`, `--install`
+12. A first backup to your computer (`get-backup.ps1`)
 13. Grafana: dashboards, test email; UptimeRobot
 14. SMS provider connected
 15. Final checks (section 12), then open the site

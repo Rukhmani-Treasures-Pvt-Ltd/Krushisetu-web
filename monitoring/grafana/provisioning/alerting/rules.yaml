@@ -242,17 +242,18 @@ groups:
             model:
               refId: A
               instant: true
-              # Hours since the last good backup (deploy/backup.sh writes the time); huge if there never was one.
-              expr: '(time() - (max(krushisetu_backup_last_success_timestamp_seconds) or vector(0))) / 3600'
+              # Hours since the last good backup (deploy/backup.sh writes the time).
+              # No backup made yet = no value = quiet, so the site can run without backups at first.
+              expr: '(time() - max(krushisetu_backup_last_success_timestamp_seconds)) / 3600'
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [26] } }] }
         for: 0s
-        noDataState: Alerting
+        noDataState: OK             # backups not set up yet (deploy/backup.sh never ran)
         execErrState: Alerting
         labels: { severity: critical }
         annotations:
-          summary: No good backup for more than 26 hours (or never).
+          summary: No good backup for more than 26 hours.
           description: >-
             See why: journalctl -u krushisetu-backup --no-pager | tail -n 50. Make one now: bash deploy/backup.sh.
 
