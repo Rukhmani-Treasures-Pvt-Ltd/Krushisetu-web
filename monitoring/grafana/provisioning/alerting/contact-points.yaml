@@ -1,0 +1,13 @@
+# Where alerts go: one email to ALERT_EMAIL_TO (.env), and another when the problem is over.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: email
+    receivers:
+      - uid: email
+        type: email
+        settings:
+          addresses: ${ALERT_EMAIL_TO}
+          singleEmail: true
+        disableResolveMessage: false

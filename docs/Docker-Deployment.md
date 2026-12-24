@@ -57,9 +57,9 @@ Only the **web** box can be reached from the internet. The database and Redis ar
 
 | Feature | What it does | Why you need it | Where |
 |---|---|---|---|
-| **HTTPS** | Gets a free certificate and renews it by itself | The padlock. Passwords and payments travel encrypted | `Caddyfile` line 30 |
-| **One domain** | Website and API share one address | Simpler and safer; no cross-site settings needed | `Caddyfile` 45-88 |
-| **Script protection** | The browser loads only your files, Google sign-in and Razorpay | A script from a hacker's site can't run | `Caddyfile` line 73 |
+| **HTTPS** | Gets a free certificate and renews it by itself | The padlock. Passwords and payments travel encrypted | `Caddyfile` line 34 |
+| **One domain** | Website and API share one address | Simpler and safer; no cross-site settings needed | `Caddyfile` 49-92 |
+| **Script protection** | The browser loads only your files, Google sign-in and Razorpay | A script from a hacker's site can't run | `Caddyfile` line 77 |
 | **Private database** | The database has no door to the internet | Nobody outside can even try a password | `docker-compose.prod.yml` 165-166 |
 | **Automatic tables** | Updates the tables on each start | No forgotten `migrate` command | `docker-compose.prod.yml` 93-100 |
 | **Scheduler** | Runs small jobs by itself | Boost numbers in reports stay right | `docker-compose.prod.yml` 103-120 |
@@ -90,7 +90,7 @@ In all code below, the numbers on the left are the line numbers in the real file
 ```code
  1  # Krushisetu website: builds the React app and serves it with Caddy, which also handles HTTPS
  2  # and passes /api on to Django (see Caddyfile).
- 3  FROM node:22-alpine AS build
+ 3  FROM node:26-alpine AS build
  4  WORKDIR /app
  5  COPY package.json package-lock.json ./
  6  RUN npm ci --no-audit --no-fund
@@ -148,142 +148,147 @@ In all code below, the numbers on the left are the line numbers in the real file
 11      servers {
 12          protocols h1 h2
 13      }
-14  }
-15
-16  # Container health check only: not published outside the container.
-17  http://127.0.0.1:2020 {
-18      respond 200
-19  }
-20
-21  # Plain http: everything goes to https (Let's Encrypt's checks on port 80 still work).
-22  http://{$SITE_DOMAIN}, http://www.{$SITE_DOMAIN} {
-23      redir https://{host}{uri} 308
-24  }
-25
-26  www.{$SITE_DOMAIN} {
-27      redir https://{$SITE_DOMAIN}{uri} permanent
+14      # Request numbers for the monitoring, per site name (read on port 2021, at the end of this file).
+15      metrics {
+16          per_host
+17      }
+18  }
+19
+20  # Container health check only: not published outside the container.
+21  http://127.0.0.1:2020 {
+22      respond 200
+23  }
+24
+25  # Plain http: everything goes to https (Let's Encrypt's checks on port 80 still work).
+26  http://{$SITE_DOMAIN}, http://www.{$SITE_DOMAIN} {
+27      redir https://{host}{uri} 308
 28  }
 29
-30  {$SITE_DOMAIN} {
-31      # Visitors' login tokens and cookies are hidden from this log by Caddy.
-32      log {
-33          output stdout
-34          format json
-35      }
-36      encode zstd gzip
-37      header -Server
-38
-39      # 5 photos of 5 MB each, plus the form around them.
-40      request_body {
-41          max_size 30MB
-42      }
+30  www.{$SITE_DOMAIN} {
+31      redir https://{$SITE_DOMAIN}{uri} permanent
+32  }
+33
+34  {$SITE_DOMAIN} {
+35      # Visitors' login tokens and cookies are hidden from this log by Caddy.
+36      log {
+37          output stdout
+38          format json
+39      }
+40      encode zstd gzip
+41      header -Server
+42
+43      # 5 photos of 5 MB each, plus the form around them.
+44      request_body {
+45          max_size 30MB
+46      }
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
 | 2-4 | Settings for Caddy itself. `email` is for certificate messages; `admin off` closes Caddy's remote control | Nobody can change the web server while it runs |
 | 7-8 | Caddy listens on ports 8080 (http) and 8443 (https) inside its box. Docker passes the visitors' ports 80 and 443 on to them | A limited user may not open ports below 1024 |
-| 10 | Switches off Caddy's own http-to-https redirect | It would send visitors to port 8443; lines 22-24 redirect instead |
+| 10 | Switches off Caddy's own http-to-https redirect | It would send visitors to port 8443; lines 26-28 redirect instead |
 | 11-13 | Uses HTTP/1.1 and HTTP/2 only | The newer HTTP/3 would announce port 8443, which isn't open outside |
-| 17-19 | A tiny page on port 2020 that always answers "200 OK". `127.0.0.1` means only the box itself can open it | Docker's health check uses it |
-| 22-24 | Sends every plain `http://` address to the same address with `https://`. `308` means "moved for good, keep the form data" | Visitors always get the padlock. Let's Encrypt's checks on port 80 still work |
-| 26-28 | Sends `www.yourdomain` to `yourdomain`. `{uri}` keeps the page the visitor asked for | One official address |
-| 30 | `{$SITE_DOMAIN}` is replaced by your domain from `.env`. Caddy then gets the HTTPS certificate by itself | No certificate work for you |
-| 32-35 | Writes each visit to the log as JSON. Caddy hides login tokens and cookies in it | You can see visits and errors, but the log leaks no sign-ins |
-| 36 | Compresses answers with zstd or gzip | Pages load faster on mobile data |
-| 37 | Removes the `Server` header | Doesn't tell visitors which program runs |
-| 40-42 | Refuses anything bigger than 30 MB | 5 photos of 5 MB fit. Giant uploads can't fill the server |
+| 15-17 | Caddy counts requests, errors and answer times, separately for each site name (`per_host`) | The monitoring shows them and sends an email when many requests fail. They are read on port 2021 (last part of this section) |
+| 21-23 | A tiny page on port 2020 that always answers "200 OK". `127.0.0.1` means only the box itself can open it | Docker's health check uses it |
+| 26-28 | Sends every plain `http://` address to the same address with `https://`. `308` means "moved for good, keep the form data" | Visitors always get the padlock. Let's Encrypt's checks on port 80 still work |
+| 30-32 | Sends `www.yourdomain` to `yourdomain`. `{uri}` keeps the page the visitor asked for | One official address |
+| 34 | `{$SITE_DOMAIN}` is replaced by your domain from `.env`. Caddy then gets the HTTPS certificate by itself | No certificate work for you |
+| 36-39 | Writes each visit to the log as JSON. Caddy hides login tokens and cookies in it | You can see visits and errors, but the log leaks no sign-ins |
+| 40 | Compresses answers with zstd or gzip | Pages load faster on mobile data |
+| 41 | Removes the `Server` header | Doesn't tell visitors which program runs |
+| 44-46 | Refuses anything bigger than 30 MB | 5 photos of 5 MB fit. Giant uploads can't fill the server |
 
 ### API and photos
 
 ```code
-44      # Django sets its own security headers on these answers.
-45      handle /api/* {
-46          reverse_proxy backend:8000
-47      }
-48
-49      # Uploaded photos. The policy stops a file from ever running as a page.
-50      handle_path /media/* {
-51          root * /srv/media
-52          header {
-53              Cache-Control "public, max-age=604800"
-54              Content-Security-Policy "default-src 'none'; sandbox"
-55              X-Content-Type-Options nosniff
-56              Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
-57          }
-58          file_server
-59      }
+48      # Django sets its own security headers on these answers.
+49      handle /api/* {
+50          reverse_proxy backend:8000
+51      }
+52
+53      # Uploaded photos. The policy stops a file from ever running as a page.
+54      handle_path /media/* {
+55          root * /srv/media
+56          header {
+57              Cache-Control "public, max-age=604800"
+58              Content-Security-Policy "default-src 'none'; sandbox"
+59              X-Content-Type-Options nosniff
+60              Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
+61          }
+62          file_server
+63      }
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 45-47 | Every address starting with `/api/` goes to `backend:8000`. `backend` is the name of the Django box | Django answers all data requests. Caddy adds the visitor's real IP address |
-| 50 | `handle_path` handles `/media/...` and cuts `/media` off the front | The files are stored without that word |
-| 51 | The photo folder. It is shared with the backend box, but read-only here | Caddy can show photos, never change them |
-| 52-53 | The browser keeps a photo for 604800 seconds = 7 days | Faster, and less traffic |
-| 54 | "Load nothing, run nothing" | Even a trick file can't act as a web page |
-| 55 | The browser must not guess the file type | Stops a fake image from being treated as code |
-| 56 | Use only HTTPS for this site | See line 65 below |
-| 58 | Sends the file | A missing photo gives 404 |
+| 49-51 | Every address starting with `/api/` goes to `backend:8000`. `backend` is the name of the Django box | Django answers all data requests. Caddy adds the visitor's real IP address |
+| 54 | `handle_path` handles `/media/...` and cuts `/media` off the front | The files are stored without that word |
+| 55 | The photo folder. It is shared with the backend box, but read-only here | Caddy can show photos, never change them |
+| 56-57 | The browser keeps a photo for 604800 seconds = 7 days | Faster, and less traffic |
+| 58 | "Load nothing, run nothing" | Even a trick file can't act as a web page |
+| 59 | The browser must not guess the file type | Stops a fake image from being treated as code |
+| 60 | Use only HTTPS for this site | See line 69 below |
+| 62 | Sends the file | A missing photo gives 404 |
 
 ### The React website
 
 ```code
-61      # The React app.
-62      handle {
-63          root * /srv/site
-64          header {
-65              Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
-66              X-Content-Type-Options nosniff
-67              X-Frame-Options DENY
-68              Referrer-Policy strict-origin-when-cross-origin
-69              # allow-popups: the Google sign-in window must be able to answer our page.
-70              Cross-Origin-Opener-Policy same-origin-allow-popups
-71              Permissions-Policy "camera=(), microphone=(), geolocation=()"
-72              # Only our own files, Google sign-in and the Razorpay checkout may load.
-73              Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.razorpay.com; frame-src https://accounts.google.com https://*.razorpay.com; form-action 'self' https://*.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
-74          }
-75
-76          # Built files have a hash in their name, so they never change. A missing one is a 404,
-77          # not the home page, or the browser would try to run HTML as a script.
-78          @built path /assets/*
-79          handle @built {
-80              header Cache-Control "public, max-age=31536000, immutable"
-81              file_server
-82          }
-83          handle {
-84              header Cache-Control no-cache
-85              try_files {path} /index.html
-86              file_server
-87          }
-88      }
-89
-90      # Our own short pages for a missing file or a restarting server.
-91      handle_errors {
-92          header Cache-Control no-store
-93          respond "{err.status_code} {err.status_text}"
-94      }
-95  }
+65      # The React app.
+66      handle {
+67          root * /srv/site
+68          header {
+69              Strict-Transport-Security "max-age={$HSTS_SECONDS}; includeSubDomains"
+70              X-Content-Type-Options nosniff
+71              X-Frame-Options DENY
+72              Referrer-Policy strict-origin-when-cross-origin
+73              # allow-popups: the Google sign-in window must be able to answer our page.
+74              Cross-Origin-Opener-Policy same-origin-allow-popups
+75              Permissions-Policy "camera=(), microphone=(), geolocation=()"
+76              # Only our own files, Google sign-in and the Razorpay checkout may load.
+77              Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://accounts.google.com https://*.razorpay.com; frame-src https://accounts.google.com https://*.razorpay.com; form-action 'self' https://*.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+78          }
+79
+80          # Built files have a hash in their name, so they never change. A missing one is a 404,
+81          # not the home page, or the browser would try to run HTML as a script.
+82          @built path /assets/*
+83          handle @built {
+84              header Cache-Control "public, max-age=31536000, immutable"
+85              file_server
+86          }
+87          handle {
+88              header Cache-Control no-cache
+89              try_files {path} /index.html
+90              file_server
+91          }
+92      }
+93
+94      # Our own short pages for a missing file or a restarting server.
+95      handle_errors {
+96          header Cache-Control no-store
+97          respond "{err.status_code} {err.status_text}"
+98      }
+99  }
 ```
 
 | Lines | What it does | Why |
 |---|---|---|
-| 62-63 | `handle` without an address means "everything else". The files are in `/srv/site` | These are the files built in section 5 |
-| 64-65 | **HSTS:** the browser refuses plain http for this many seconds | Nobody can move a visitor to an unsafe connection |
-| 66 | No guessing of file types | Same as line 55 |
-| 67 | No other site may show yours in a frame | Stops hidden-button tricks (clickjacking) |
-| 68 | Other sites see only your domain, not the full page address | Protects your visitors' privacy |
-| 70 | Keeps other windows separate, but lets a pop-up we opened answer | The Google sign-in window needs this |
-| 71 | Camera, microphone and location are switched off | The site doesn't use them, so nothing else may |
-| 73 | **Content-Security-Policy:** the full list of places the page may load from | A strong protection against foreign scripts. See the next table |
-| 78 | `@built` is a name for addresses under `/assets/` | Used in line 79 |
-| 79-82 | Built files are kept for 31536000 seconds = 1 year | Their names change when their content changes, so an old copy is never wrong. A missing one gives 404 |
-| 83-84 | All other pages: the browser asks for a new version each time | After an update, visitors get the new site at once |
-| 85 | `try_files`: send the file if it exists, otherwise `index.html` | `/explore` is not a real file. React opens the right page |
-| 86 | Sends the file | The page appears |
-| 91-94 | A short text for errors, such as "404 Not Found". It is never stored | Visitors see a clean message while the server restarts |
+| 66-67 | `handle` without an address means "everything else". The files are in `/srv/site` | These are the files built in section 5 |
+| 68-69 | **HSTS:** the browser refuses plain http for this many seconds | Nobody can move a visitor to an unsafe connection |
+| 70 | No guessing of file types | Same as line 59 |
+| 71 | No other site may show yours in a frame | Stops hidden-button tricks (clickjacking) |
+| 72 | Other sites see only your domain, not the full page address | Protects your visitors' privacy |
+| 74 | Keeps other windows separate, but lets a pop-up we opened answer | The Google sign-in window needs this |
+| 75 | Camera, microphone and location are switched off | The site doesn't use them, so nothing else may |
+| 77 | **Content-Security-Policy:** the full list of places the page may load from | A strong protection against foreign scripts. See the next table |
+| 82 | `@built` is a name for addresses under `/assets/` | Used in line 83 |
+| 83-86 | Built files are kept for 31536000 seconds = 1 year | Their names change when their content changes, so an old copy is never wrong. A missing one gives 404 |
+| 87-88 | All other pages: the browser asks for a new version each time | After an update, visitors get the new site at once |
+| 89 | `try_files`: send the file if it exists, otherwise `index.html` | `/explore` is not a real file. React opens the right page |
+| 90 | Sends the file | The page appears |
+| 95-98 | A short text for errors, such as "404 Not Found". It is never stored | Visitors see a clean message while the server restarts |
 
-**Line 73, part by part:**
+**Line 77, part by part:**
 
 | Part | Allows |
 |---|---|
@@ -297,9 +302,23 @@ In all code below, the numbers on the left are the line numbers in the real file
 | `form-action` | Forms may be sent only to your site and Razorpay |
 | `object-src 'none'` | No old plug-ins |
 | `base-uri 'self'` | Nobody can redirect the page's own links |
-| `frame-ancestors 'none'` | Same as line 67, for newer browsers |
+| `frame-ancestors 'none'` | Same as line 71, for newer browsers |
 
-> If you add a new outside service later (for example Google Analytics or a map), add its address to line 73. Otherwise the browser blocks it.
+> If you add a new outside service later (for example Google Analytics or a map), add its address to line 77. Otherwise the browser blocks it.
+
+### Numbers for the monitoring
+
+```code
+101  # Request numbers for Prometheus (docker-compose.monitoring.yml). Reachable only on Docker's own
+102  # networks: this port is never published.
+103  http://:2021 {
+104      metrics
+105  }
+```
+
+| Lines | What it does | Why |
+|---|---|---|
+| 103-104 | A small page on port 2021 with Caddy's request numbers (from lines 15-17). Prometheus reads it every 15 seconds (`docker-compose.monitoring.yml`) | The port is not published, so only containers on the server's own Docker networks can open it |
 
 ---
 
@@ -484,7 +503,7 @@ In all code below, the numbers on the left are the line numbers in the real file
 | 26 | Django answers only for your domain. `:?` stops with a clear message if it is empty | Blocks requests with a fake domain |
 | 27-28 | Only pages from your own site may call the API from a browser | Other sites can't use it through your visitors |
 | 29 | Exactly 1 proxy (Caddy) stands in front | Django trusts the IP from Caddy, not one a visitor invents |
-| 30-31 | https only, and for how long the browser remembers it | Same idea as `Caddyfile` line 65 |
+| 30-31 | https only, and for how long the browser remembers it | Same idea as `Caddyfile` line 69 |
 | 32-34 | The addresses of the database and Redis. `db` and `redis` are the names of their boxes | Boxes find each other by name |
 | 35 | Hides the database administrator password from Django | The app never needs it |
 | 36 | The whole box is read-only | A hacker can't change your code |
@@ -779,55 +798,72 @@ In all code below, the numbers on the left are the line numbers in the real file
  4  # Make each secret with:  openssl rand -hex 32
  5  # Use only letters, numbers, - and _ in secrets: Docker Compose gives "$" a special meaning.
  6
- 7  # Lets you type "docker compose ..." without "-f docker-compose.prod.yml".
- 8  COMPOSE_FILE=docker-compose.prod.yml
- 9
-10  # The domain without https:// or www. Its DNS A records (with and without www) must point to the server.
-11  # Add no AAAA (IPv6) record: visitors over IPv6 would all share one address, and so one rate limit.
-12  SITE_DOMAIN=
-13  # Let's Encrypt writes here if a certificate has a problem.
-14  ACME_EMAIL=
-15  # How long browsers refuse plain http, in seconds. Keep one hour for the first days, then one year: 31536000
-16  HSTS_SECONDS=3600
-17
-18  DJANGO_SECRET_KEY=
-19
-20  # PostgreSQL. The two passwords are set when the database is first created; changing them here later
-21  # does not change them in the database.
-22  DB_NAME=krushisetu
-23  DB_USER=krushisetu
-24  DB_PASSWORD=
-25  POSTGRES_ADMIN_PASSWORD=
-26
-27  # Text messages: the console sender only writes the code to the log, so nobody receives it.
-28  # Set the real provider before opening the site.
-29  SMS_BACKEND=accounts.sms.ConsoleSmsBackend
-30
-31  # Google sign-in: add https://<domain> to the client's "Authorized JavaScript origins".
-32  GOOGLE_CLIENT_ID=
-33
-34  # "razorpay" takes real money, "simulator" charges nothing (every purchase succeeds for free).
-35  PAYMENT_GATEWAY=razorpay
-36  RAZORPAY_KEY_ID=
-37  RAZORPAY_KEY_SECRET=
-38  RAZORPAY_WEBHOOK_SECRET=
+ 7  # Lets you type "docker compose ..." without "-f docker-compose.prod.yml". The second file is the
+ 8  # monitoring (Grafana, Prometheus, Loki): to run the site without it, keep only the first.
+ 9  COMPOSE_FILE=docker-compose.prod.yml:docker-compose.monitoring.yml
+10
+11  # The domain without https:// or www. Its DNS A records (with and without www) must point to the server.
+12  # Add no AAAA (IPv6) record: visitors over IPv6 would all share one address, and so one rate limit.
+13  SITE_DOMAIN=
+14  # Let's Encrypt writes here if a certificate has a problem.
+15  ACME_EMAIL=
+16  # How long browsers refuse plain http, in seconds. Keep one hour for the first days, then one year: 31536000
+17  HSTS_SECONDS=3600
+18
+19  DJANGO_SECRET_KEY=
+20
+21  # PostgreSQL. The two passwords are set when the database is first created; changing them here later
+22  # does not change them in the database.
+23  DB_NAME=krushisetu
+24  DB_USER=krushisetu
+25  DB_PASSWORD=
+26  POSTGRES_ADMIN_PASSWORD=
+27
+28  # Text messages: the console sender only writes the code to the log, so nobody receives it.
+29  # Set the real provider before opening the site.
+30  SMS_BACKEND=accounts.sms.ConsoleSmsBackend
+31
+32  # Google sign-in: add https://<domain> to the client's "Authorized JavaScript origins".
+33  GOOGLE_CLIENT_ID=
+34
+35  # "razorpay" takes real money, "simulator" charges nothing (every purchase succeeds for free).
+36  PAYMENT_GATEWAY=razorpay
+37  RAZORPAY_KEY_ID=
+38  RAZORPAY_KEY_SECRET=
+39  RAZORPAY_WEBHOOK_SECRET=
+40
+41  # Monitoring (docker-compose.monitoring.yml, docs/Server-Guide.md part 12).
+42  # Grafana's login (user "admin") and the read-only database user of the monitoring: openssl rand -hex 32
+43  GRAFANA_ADMIN_PASSWORD=
+44  MONITORING_DB_PASSWORD=
+45  # Who receives the alert emails.
+46  ALERT_EMAIL_TO=
+47  # The account that sends them. Gmail: your address, and an app password (16 letters, without spaces)
+48  # from myaccount.google.com -> Security -> App passwords. Other providers: also set SMTP_HOST.
+49  SMTP_USER=
+50  SMTP_PASSWORD=
+51  # SMTP_HOST=smtp.gmail.com:587
 ```
 
 | Line | Setting | What to put there | If it is empty or wrong |
 |---|---|---|---|
-| 8 | `COMPOSE_FILE` | Leave as it is | You must type `-f docker-compose.prod.yml` each time |
-| 12 | `SITE_DOMAIN` | Your domain, without `https://` and `www` | The site refuses to start |
-| 14 | `ACME_EMAIL` | An email address you read | The site refuses to start |
-| 16 | `HSTS_SECONDS` | `3600` in the first days, later `31536000` (1 year) | One hour is used |
-| 18 | `DJANGO_SECRET_KEY` | A new secret (command below). It signs the login tokens | Django doesn't start. If you change it later, everyone is signed out |
-| 22-23 | `DB_NAME`, `DB_USER` | Leave as they are | Don't empty them: Django couldn't open the database |
-| 24 | `DB_PASSWORD` | A new secret | The site refuses to start |
-| 25 | `POSTGRES_ADMIN_PASSWORD` | Another new secret | The site refuses to start |
-| 29 | `SMS_BACKEND` | The SMS provider, once it is connected | With the value shown here, **nobody receives a login code**. It is only written to the log |
-| 32 | `GOOGLE_CLIENT_ID` | From Google Cloud Console | The Google button is hidden |
-| 35 | `PAYMENT_GATEWAY` | `razorpay` for real money | `simulator` gives credits and boosts away for free |
-| 36-37 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | From the Razorpay dashboard | Nobody can pay |
-| 38 | `RAZORPAY_WEBHOOK_SECRET` | The same secret you type in the Razorpay webhook page | Payments of users who close the page early aren't confirmed automatically |
+| 9 | `COMPOSE_FILE` | Leave as it is. The second file adds the monitoring; to run the site without it, keep only the first | You must type `-f docker-compose.prod.yml` each time |
+| 13 | `SITE_DOMAIN` | Your domain, without `https://` and `www` | The site refuses to start |
+| 15 | `ACME_EMAIL` | An email address you read | The site refuses to start |
+| 17 | `HSTS_SECONDS` | `3600` in the first days, later `31536000` (1 year) | One hour is used |
+| 19 | `DJANGO_SECRET_KEY` | A new secret (command below). It signs the login tokens | Django doesn't start. If you change it later, everyone is signed out |
+| 23-24 | `DB_NAME`, `DB_USER` | Leave as they are | Don't empty them: Django couldn't open the database |
+| 25 | `DB_PASSWORD` | A new secret | The site refuses to start |
+| 26 | `POSTGRES_ADMIN_PASSWORD` | Another new secret | The site refuses to start |
+| 30 | `SMS_BACKEND` | The SMS provider, once it is connected | With the value shown here, **nobody receives a login code**. It is only written to the log |
+| 33 | `GOOGLE_CLIENT_ID` | From Google Cloud Console | The Google button is hidden |
+| 36 | `PAYMENT_GATEWAY` | `razorpay` for real money | `simulator` gives credits and boosts away for free |
+| 37-38 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | From the Razorpay dashboard | Nobody can pay |
+| 39 | `RAZORPAY_WEBHOOK_SECRET` | The same secret you type in the Razorpay webhook page | Payments of users who close the page early aren't confirmed automatically |
+| 43 | `GRAFANA_ADMIN_PASSWORD` | A new secret: your Grafana password (user `admin`) | The site refuses to start |
+| 44 | `MONITORING_DB_PASSWORD` | A new secret, for the monitoring's read-only database user | The site refuses to start |
+| 46 | `ALERT_EMAIL_TO` | The address that gets the alert emails | The site refuses to start |
+| 49-50 | `SMTP_USER`, `SMTP_PASSWORD` | The account that sends the alerts. Gmail: the address and an app password (Server Guide part 12) | The site refuses to start. A wrong password: no alert emails |
 
 Make each secret with `openssl rand -hex 32`. Protect the file with `chmod 600 .env`, so only its owner can read it.
 
@@ -991,6 +1027,6 @@ Run these in the main project folder on the server.
 | The browser warns about the certificate | The domain doesn't point to the server yet, or port 80 or 443 is closed | Check the DNS records and the firewall, then `docker compose logs web` |
 | "502 Bad Gateway" | Django is restarting or has stopped | `docker compose ps`, then `docker compose logs backend` |
 | "Server Error (500)" | An error in Django | The details are in `docker compose logs backend` |
-| A new script or map doesn't load | The Content-Security-Policy blocks it | Add its address to `frontend/Caddyfile`, line 73 |
+| A new script or map doesn't load | The Content-Security-Policy blocks it | Add its address to `frontend/Caddyfile`, line 77 |
 | Database password error after changing `.env` | The password in the database didn't change with it | Put the old one back, or change it in PostgreSQL too |
 | A changed setting has no effect | The boxes still run with the old one | Run `docker compose up -d` again |

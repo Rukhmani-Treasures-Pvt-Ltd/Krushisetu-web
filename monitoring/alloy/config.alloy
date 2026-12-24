@@ -1,0 +1,81 @@
+// Grafana Alloy (docker-compose.monitoring.yml) does two jobs:
+//   1. reads the log of every container and sends it to Loki, labelled with the service name;
+//   2. checks every minute that the site answers over HTTPS, and sends the result to Prometheus.
+
+// ---- 1. Logs ----------------------------------------------------------------------------
+
+// The containers, from the read-only Docker proxy (it refuses any change).
+discovery.docker "containers" {
+  host             = "tcp://docker-proxy:2375"
+  refresh_interval = "15s"
+}
+
+// Labels for each log line: service (web, backend, db, ...) and the container's name.
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "tcp://docker-proxy:2375"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// ---- 2. HTTPS check -----------------------------------------------------------------------
+
+// Asks the web container directly for /api/health/, as a visitor would: with the site's name, over
+// HTTPS, checking the certificate. (The check from outside, through DNS and the firewall, is
+// UptimeRobot's job.) /api/health/ also checks the database and Redis.
+prometheus.exporter.blackbox "site" {
+  config = string.format(`
+modules:
+  site:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      headers:
+        Host: "%s"
+      valid_status_codes: [200]
+      fail_if_not_ssl: true
+      tls_config:
+        server_name: "%s"
+        insecure_skip_verify: %s
+`, sys.env("SITE_DOMAIN"), sys.env("SITE_DOMAIN"), coalesce(sys.env("PROBE_INSECURE"), "false"))
+
+  target {
+    name    = "site"
+    address = "https://web:8443/api/health/"
+    module  = "site"
+  }
+}
+
+prometheus.scrape "site_check" {
+  targets         = prometheus.exporter.blackbox.site.targets
+  scrape_interval = "60s"
+  scrape_timeout  = "15s"
+  forward_to      = [prometheus.remote_write.prometheus.receiver]
+}
+
+prometheus.remote_write "prometheus" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}

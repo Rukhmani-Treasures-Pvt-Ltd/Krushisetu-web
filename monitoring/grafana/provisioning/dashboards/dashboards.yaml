@@ -1,0 +1,13 @@
+# The dashboards in monitoring/grafana/dashboards, shown in the folder "Krushisetu". Changes made in
+# the web page are not saved: change the JSON files instead (they come back after any reinstall).
+apiVersion: 1
+
+providers:
+  - name: krushisetu
+    folder: Krushisetu
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards

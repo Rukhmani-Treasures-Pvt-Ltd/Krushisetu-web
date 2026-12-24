@@ -1,0 +1,221 @@
+# Monitoring of the live site (docs/Monitoring-Plan.md, docs/Server-Guide.md part 12):
+#
+#   numbers: Caddy, server, containers, database, Redis -> Prometheus -> Grafana -> alert emails
+#   logs:    every container's log -> Alloy -> Loki -> Grafana
+#
+# Switched on in .env, together with the site:
+#   COMPOSE_FILE=docker-compose.prod.yml:docker-compose.monitoring.yml
+# Nothing here can be reached from the internet. Grafana listens on the server itself only
+# (127.0.0.1:3000): open it from your computer through an SSH tunnel.
+
+x-monitoring: &monitoring
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  # The site's front door also reports its request numbers, on port 2021 (frontend/Caddyfile).
+  web:
+    networks: [front, monitoring]
+
+  # Stores the numbers: 15 days, at most 3 GB.
+  prometheus:
+    <<: *monitoring
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=3GB
+      - --web.enable-remote-write-receiver     # Alloy sends the HTTPS check results here
+    environment:
+      GOMEMLIMIT: 250MiB                       # tidies its memory before reaching mem_limit
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks: [monitoring]
+    mem_limit: 300m
+
+  # Stores the logs: 14 days.
+  loki:
+    <<: *monitoring
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    environment:
+      GOMEMLIMIT: 220MiB
+    volumes:
+      - ./monitoring/loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki_data:/loki
+    tmpfs: ["/tmp:size=64m"]
+    networks: [monitoring]
+    mem_limit: 256m
+
+  # Reads every container's log and passes it to Loki; checks the site over HTTPS every minute.
+  alloy:
+    <<: *monitoring
+    image: grafana/alloy:v1.23.0
+    user: "473:473"                            # the image's own "alloy" user, not root
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    environment:
+      GOMEMLIMIT: 150MiB                       # tidies its memory before reaching mem_limit
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env}
+      PROBE_INSECURE: ${PROBE_INSECURE:-false}   # "true" only for tests without a real certificate
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data         # remembers how far it has read each log
+    tmpfs: ["/tmp:size=32m"]
+    networks: [monitoring, docker_api]
+    mem_limit: 200m                          # used about 115 MB in the test
+    depends_on: [loki, prometheus, docker-proxy]
+
+  # Dashboards, log search and the alert emails.
+  grafana:
+    <<: *monitoring
+    image: grafana/grafana:13.4.1
+    ports: ["127.0.0.1:3000:3000"]           # this server only: reached through SSH
+    environment:
+      GOMEMLIMIT: 250MiB                       # tidies its memory before reaching mem_limit
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SERVER_ROOT_URL: http://localhost:3000
+      # No calls home and no plugin downloads.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Alert emails (Gmail by default: smtp.gmail.com:587 and an app password).
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com:587}
+      GF_SMTP_USER: ${SMTP_USER:?set SMTP_USER in .env}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:?set SMTP_PASSWORD in .env}
+      GF_SMTP_FROM_ADDRESS: ${SMTP_FROM:-${SMTP_USER}}
+      GF_SMTP_FROM_NAME: Krushisetu alerts
+      GF_SMTP_STARTTLS_POLICY: ${SMTP_STARTTLS:-MandatoryStartTLS}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:?set ALERT_EMAIL_TO in .env}   # used in alerting/contact-points.yaml
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    tmpfs: ["/tmp:size=64m"]
+    networks: [monitoring, grafana_out]       # grafana_out: to send the emails
+    mem_limit: 384m                          # used about 215 MB in the test
+    depends_on: [prometheus, loki]
+
+  # The server: CPU, memory, disk; and the backup marker that deploy/backup.sh writes.
+  node-exporter:
+    <<: *monitoring
+    image: prom/node-exporter:v1.13.1
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/docker/.+)($$|/)
+    pid: host
+    volumes:
+      - /:/host:ro
+      - ./backups/metrics:/textfile:ro
+    networks: [monitoring]
+    mem_limit: 50m
+
+  # Each container of the site: running, healthy, restarts, memory, CPU, network
+  # (monitoring/docker-exporter/exporter.py, our own: standard Python, no extra packages).
+  docker-exporter:
+    <<: *monitoring
+    image: python:3.15-slim
+    user: "65534:65534"                        # "nobody"
+    command: ["python", "/app/exporter.py"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-krushisetu}
+    volumes:
+      - ./monitoring/docker-exporter/exporter.py:/app/exporter.py:ro
+    networks: [monitoring, docker_api]
+    mem_limit: 50m
+    depends_on: [docker-proxy]
+
+  # Lets the docker-exporter and Alloy READ the list of containers and their logs. Everything else
+  # (starting, stopping, changing anything) is refused: they never get Docker's own socket.
+  docker-proxy:
+    <<: *monitoring
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      VERSION: 1
+      EVENTS: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    tmpfs: ["/run:size=8m", "/tmp:size=8m", "/var/lib/haproxy:size=8m"]
+    networks: [docker_api]
+    mem_limit: 48m                           # used about 28 MB in the test
+
+  # Creates or updates the read-only database user "monitoring", then stops.
+  monitoring-db-user:
+    <<: *monitoring
+    image: postgres:18-trixie
+    restart: "no"
+    command: ["bash", "/create-user.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+      PGDATABASE: postgres
+      DB_NAME: ${DB_NAME:-krushisetu}
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?set MONITORING_DB_PASSWORD in .env}
+    volumes:
+      - ./monitoring/postgres/create-user.sh:/create-user.sh:ro
+    networks: [data]
+    mem_limit: 64m
+    depends_on:
+      db: { condition: service_healthy }
+
+  # The database: connections, size, transactions (as the read-only user).
+  postgres-exporter:
+    <<: *monitoring
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    environment:
+      DATA_SOURCE_URI: db:5432/${DB_NAME:-krushisetu}?sslmode=disable
+      DATA_SOURCE_USER: monitoring
+      DATA_SOURCE_PASS: ${MONITORING_DB_PASSWORD}
+    networks: [monitoring, data]
+    mem_limit: 50m
+    depends_on:
+      monitoring-db-user: { condition: service_completed_successfully }
+
+  # Redis: memory, keys, clients.
+  redis-exporter:
+    <<: *monitoring
+    image: oliver006/redis_exporter:v1.100.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    networks: [monitoring, data]
+    mem_limit: 50m
+    depends_on:
+      redis: { condition: service_healthy }
+
+networks:
+  monitoring:
+    internal: true      # no internet: monitoring only talks to itself and the site
+  docker_api:
+    internal: true      # only the Docker proxy, the docker-exporter and Alloy
+  grafana_out:          # Grafana's way out, to send the alert emails
+
+volumes:
+  prometheus_data:
+  loki_data:
+  alloy_data:
+  grafana_data:
