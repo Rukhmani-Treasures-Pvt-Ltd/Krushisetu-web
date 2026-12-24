@@ -1211,7 +1211,7 @@ The results are three numbers: `probe_success` (1 = fine), `probe_duration_secon
 | **Disk filling up** | % of the main disk in use | above 80 | 15 min | no data |
 | **Memory low** | % of memory still available | below 10 | 15 min | no data |
 | **Swap heavily used** | % of swap in use | above 50 | 15 min | fine |
-| **Backup missing** | Hours since the last good backup (never = very many) | above 26 | at once | alert |
+| **Backup missing** | Hours since the last good backup (quiet until the first backup is made) | above 26 | at once | alert |
 | **Certificate expiring** | Days until the HTTPS certificate ends | below 14 | 1 h | fine ("Site down" covers it) |
 | **Errors in the backend log** | Lines with `ERROR` or `CRITICAL` from backend and scheduler in 5 minutes | above 20 | at once | fine |
 | **Monitoring source not reporting** | Does every Prometheus job answer (`up`)? Plus the source `docker`: does Docker answer the docker-exporter? | below 1 | 5 min | alert |
